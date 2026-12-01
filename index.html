@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UTeM PPF - Road Hazard Portal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-slate-950 overflow-hidden select-none">
+
+    <!-- Kontena Utama -->
+    <div class="relative flex min-h-screen w-full">
+
+        <!-- BAHAGIAN KIRI (Skenik Landing Page dengan IFRAME 360° VR UTeM) -->
+        <div id="blue-panel" class="w-full flex flex-col justify-between p-8 md:p-16 text-white transition-all duration-700 ease-in-out relative overflow-hidden">
+            
+            <!-- 1. Latar Belakang Iframe VR 360 dari pautan asal UTeM -->
+            <iframe src="https://360vr.my/utem/" 
+                    class="absolute top-0 left-0 w-full h-full z-0 pointer-events-none transform scale-[1.5] -translate-x-10" 
+                    frameborder="0" 
+                    allowfullscreen>
+            </iframe>
+
+            <!-- 2. Lapisan Gelap (Gradient Overlay) supaya teks putih nampak jelas dan tak tenggelam dengan gambar VR -->
+            <div class="absolute top-0 left-0 w-full h-full bg-gradient-to-r from-slate-950/95 via-slate-900/80 to-transparent z-10 pointer-events-none"></div>
+            
+            <!-- Kandungan UI (Semua kandungan diletakkan dalam 'relative z-20' supaya terapung di atas VR) -->
+            <div class="relative z-20 flex flex-wrap items-center justify-between gap-4">
+                <!-- Logo -->
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center font-bold text-xl shadow-lg shadow-blue-600/30">U</div>
+                    <span class="font-semibold text-lg tracking-wide">PPF UTeM</span>
+                </div>
+
+                <!-- Lencana Sensor 360° -->
+                <div class="flex items-center gap-2.5 bg-slate-900/80 backdrop-blur-md py-2 px-4 rounded-full border border-slate-700/50 text-xs text-slate-300 font-medium">
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
+                    </span>
+                    Live 360° UTeM Campus Telemetry
+                </div>
+            </div>
+            
+            <!-- Kandungan Teks & Butang Sign In -->
+            <div class="max-w-2xl mt-12 md:mt-0 relative z-20">
+                <h1 class="text-4xl md:text-5xl lg:text-6xl font-bold leading-tight mb-6 drop-shadow-md">
+                    Centralized Campus <br>
+                    <span class="text-blue-400">Road Hazard</span> & <br>
+                    Maintenance Portal
+                </h1>
+                <p class="text-slate-300 text-lg mb-10 max-w-md drop-shadow-sm">
+                    Digitalizing campus road safety, contractor dispatch, and verification with real-time tracking.
+                </p>
+                
+                <!-- Butang Utama Sign In -->
+                <button onclick="openLogin()" class="group flex items-center gap-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3.5 px-8 rounded-lg transition-all duration-300 shadow-lg hover:shadow-blue-500/40">
+                    Sign In to Portal
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 group-hover:translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Status Card -->
+            <div class="bg-slate-900/90 backdrop-blur-md p-6 rounded-xl border border-slate-800 max-w-md mt-12 md:mt-0 relative z-20">
+                <div class="flex items-center justify-between mb-4">
+                    <span class="text-sm text-slate-400 font-medium">SYSTEM STATUS</span>
+                    <span class="text-xs bg-emerald-500/20 text-emerald-400 px-2 py-1 rounded-full font-semibold">ONLINE</span>
+                </div>
+                <div class="flex gap-8">
+                    <div>
+                        <div class="text-2xl font-bold">3</div>
+                        <div class="text-xs text-slate-400 mt-1">Active Roles</div>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-bold">100%</div>
+                        <div class="text-xs text-slate-400 mt-1">Audit Lock</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BAHAGIAN KANAN (Borang Log Masuk - Menggelongsor keluar/masuk) -->
+        <div id="white-panel" class="absolute top-0 right-0 h-full w-full md:w-[45%] lg:w-[38%] bg-white shadow-2xl transform translate-x-full transition-transform duration-700 ease-in-out z-50 flex items-center justify-center p-8 overflow-y-auto">
+            
+            <!-- Butang Kembali (Back) -->
+            <button onclick="closeLogin()" class="absolute top-8 left-8 text-gray-400 hover:text-gray-800 flex items-center gap-2 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                </svg>
+                <span class="font-medium text-sm">Back</span>
+            </button>
+
+            <!-- Borang Log Masuk -->
+            <div class="w-full max-w-sm mt-12 md:mt-0">
+                <h2 class="text-3xl font-bold text-gray-900 mb-2">Welcome back</h2>
+                <p class="text-gray-500 mb-8 text-sm">Sign in with your institutional or vendor credentials.</p>
+
+                <!-- Lencana Peranan -->
+                <div class="flex gap-2 mb-8">
+                    <span class="px-3 py-1 bg-blue-50 text-blue-700 text-[11px] font-semibold rounded-full border border-blue-200">Reporter</span>
+                    <span class="px-3 py-1 bg-slate-100 text-slate-700 text-[11px] font-semibold rounded-full border border-slate-200">PPP Admin</span>
+                    <span class="px-3 py-1 bg-amber-50 text-amber-700 text-[11px] font-semibold rounded-full border border-amber-200">Contractor</span>
+                </div>
+
+                <form action="#" method="POST" class="space-y-5">
+                    <div>
+                        <label for="email" class="block text-sm font-medium text-gray-700 mb-1">Email Address</label>
+                        <input type="email" id="email" name="email" required 
+                            class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm"
+                            placeholder="e.g. d032510226@student.utem.edu.my">
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="password" class="block text-sm font-medium text-gray-700">Password</label>
+                            <a href="#" class="text-xs font-medium text-blue-600 hover:text-blue-500">Forgot password?</a>
+                        </div>
+                        <input type="password" id="password" name="password" required minlength="8"
+                            class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm"
+                            placeholder="••••••••">
+                    </div>
+
+                    <div class="flex items-center mt-2">
+                        <input id="remember-me" name="remember-me" type="checkbox" 
+                            class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded cursor-pointer">
+                        <label for="remember-me" class="ml-2 block text-sm text-gray-600 cursor-pointer">
+                            Keep session active (30-min limit)
+                        </label>
+                    </div>
+
+                    <button type="submit" 
+                        class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 px-4 rounded-lg transition-colors duration-200 flex justify-center items-center gap-2 mt-4 shadow-lg">
+                        Sign In to Workspace &rarr;
+                    </button>
+                </form>
+
+                <div class="mt-8 text-center text-sm text-gray-600">
+                    Don't have a Reporter account? <br>
+                    <a href="register.html" class="font-semibold text-blue-600 hover:text-blue-500 transition-colors">Register here</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCRIPT ANIMASI SLIDING PANEL -->
+    <script>
+        const whitePanel = document.getElementById('white-panel');
+        const bluePanel = document.getElementById('blue-panel');
+
+        function openLogin() {
+            whitePanel.classList.remove('translate-x-full');
+            bluePanel.classList.add('md:pr-[42%]'); 
+        }
+
+        function closeLogin() {
+            whitePanel.classList.add('translate-x-full');
+            bluePanel.classList.remove('md:pr-[42%]'); 
+        }
+    </script>
+
+</body>
+</html>
