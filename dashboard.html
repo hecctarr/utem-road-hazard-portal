@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -741,4 +742,512 @@ render();
 syncFromMySQL(true);
 </script>
 </body>
+=======
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - UTeM Hazard Portal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet: guna salinan local (assets/leaflet/) dulu; kalau tiada, auto guna CDN -->
+    <link rel="stylesheet" href="assets/leaflet/leaflet.css" onerror="this.onerror=null;this.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'">
+    <script src="assets/leaflet/leaflet.js"></script>
+    <script>window.L || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"><\/script>');</script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+        body { font-family:'Inter',sans-serif; }
+        .mono { font-family:'JetBrains Mono',monospace; }
+        .inp { width:100%; padding:.6rem .8rem; border:1px solid #cbd5e1; border-radius:.5rem; font-size:.85rem; outline:none; background:#fff; }
+        .inp:focus { border-color:#2563eb; box-shadow:0 0 0 2px #bfdbfe; }
+        .lbl { display:block; font-size:.75rem; font-weight:600; color:#334155; margin-bottom:.25rem; }
+        .btn { padding:.6rem 1rem; border-radius:.5rem; font-size:.8rem; font-weight:600; transition:.15s; }
+        .btn-blue { background:#2563eb; color:#fff; } .btn-blue:hover { background:#1d4ed8; }
+        .btn-green { background:#059669; color:#fff; } .btn-green:hover { background:#047857; }
+        .btn-amber { background:#d97706; color:#fff; } .btn-amber:hover { background:#b45309; }
+        .btn-line { border:1px solid #cbd5e1; background:#fff; color:#334155; } .btn-line:hover { background:#f1f5f9; }
+        .btn-red { border:1px solid #fecaca; background:#fef2f2; color:#b91c1c; } .btn-red:hover { background:#fee2e2; }
+        .card { background:#fff; border:1px solid #e2e8f0; border-radius:.75rem; }
+        .tag { font-family:'JetBrains Mono',monospace; font-size:10px; padding:2px 8px; border-radius:4px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; }
+        .navbtn.active { background:#2563eb; color:#fff; font-weight:600; }
+        .leaflet-container { font-family:'Inter',sans-serif; }
+        #toast { transition:.3s; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+<div class="flex min-h-screen">
+    <aside class="w-60 shrink-0 bg-slate-950 text-white flex flex-col sticky top-0 h-screen">
+        <div class="p-5 flex items-center gap-3 border-b border-slate-800">
+            <div id="brand-logo" class="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-xs"></div>
+            <div>
+                <div id="brand-title" class="font-bold text-[13px] leading-tight"></div>
+                <div id="brand-sub" class="mono text-[9px] leading-tight"></div>
+            </div>
+        </div>
+        <nav id="nav" class="flex-1 p-3 space-y-1 overflow-y-auto"></nav>
+        <div class="p-4 border-t border-slate-800">
+            <div id="who-name" class="text-[13px] font-semibold leading-tight"></div>
+            <div id="who-meta" class="mono text-[10px] text-slate-400 mb-3"></div>
+            <button onclick="signOut()" class="mono w-full text-xs bg-slate-800 hover:bg-slate-700 rounded-lg py-2">⎋ Sign Out (UC-01)</button>
+            <button onclick="resetDemo()" class="w-full text-[10px] text-slate-500 hover:text-slate-300 mt-2">Reset demo data</button>
+        </div>
+    </aside>
+
+    <main class="flex-1 min-w-0 p-6 lg:p-8">
+        <header class="flex flex-wrap items-start justify-between gap-3 mb-6">
+            <div>
+                <div class="mono text-[10px] tracking-widest text-slate-400">PEJABAT PENGURUSAN PEMBANGUNAN (PPP) • UTEM MAIN CAMPUS</div>
+                <h1 id="page-title" class="text-xl lg:text-2xl font-bold mt-1"></h1>
+            </div>
+            <div id="head-right" class="flex items-center gap-2"></div>
+        </header>
+        <div id="content"></div>
+    </main>
+</div>
+
+<div id="modal" class="hidden fixed inset-0 z-[2000] bg-slate-950/60 backdrop-blur-sm items-center justify-center p-4"></div>
+<div id="toast" class="fixed bottom-6 right-6 z-[3000] opacity-0 pointer-events-none bg-slate-900 text-white text-sm px-4 py-3 rounded-lg shadow-xl max-w-sm"></div>
+
+<script>
+/* ================= UTIL ================= */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const p2 = n => String(n).padStart(2,'0');
+const fmtD = iso => { const d = new Date(iso); return p2(d.getDate()) + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear(); };
+const fmtT = iso => { const d = new Date(iso); return fmtD(iso) + ', ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+const nowISO = () => { const d = new Date(); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'T'+p2(d.getHours())+':'+p2(d.getMinutes())+':00'; };
+const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
+let storageWarned = false;
+const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast('Storage full — please use smaller photos or reset demo data.'); return false; } };
+function toast(m) { const t = $('toast'); t.textContent = m; t.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.opacity = 0, 3200); }
+
+/* ================= SESSION ================= */
+const KEY_SESSION = 'utem_session', KEY_USERS = 'utem_users', KEY_REPORTS = 'utem_reports', IDLE_MS = 30*60*1000;
+function getSession() { try { return JSON.parse(sessionStorage.getItem(KEY_SESSION)); } catch (e) { return null; } }
+function signOut(expired) { try { sessionStorage.removeItem(KEY_SESSION); } catch (_) {} location.href = 'index.html' + (expired ? '?expired=1' : '#login'); }
+const S = getSession();
+if (!S || Date.now() - S.last > IDLE_MS) signOut(!!S);
+
+/* ================= SEED DATA ================= */
+const ZONES = [
+  { name:'FTMK Zone (Fakulti Teknologi Maklumat & Komunikasi)', short:'FTMK Zone', ll:[2.3140,102.3200] },
+  { name:'Main Gate Persiaran UTeM', short:'Main Gate Persiaran UTeM', ll:[2.3095,102.3185] },
+  { name:'Kompleks Satria Residential Road', short:'Kompleks Satria Road', ll:[2.3170,102.3250] },
+  { name:'Perpustakaan Laman Hikmah', short:'Perpustakaan Laman Hikmah', ll:[2.3125,102.3225] },
+  { name:'Kompleks Dewan Kuliah', short:'Kompleks Dewan Kuliah', ll:[2.3150,102.3215] },
+  { name:'Bangunan Canselori Loop', short:'Bangunan Canselori Loop', ll:[2.3135,102.3195] }
+];
+const CATS = ['Pothole / Road Surface Damage','Damaged Road Curb','Faded Zebra Crossing','Road Subsidence / Crack','Speed Bump Damage','Drain / Grate Damage','Roadworks / Obstruction'];
+const STEPS = ['Reported','Assigned','In Progress','Pending Verification','Completed'];
+const PRIO = ['Low','Medium','High','Critical'];
+const PCOL = { Critical:'#dc2626', High:'#f59e0b', Medium:'#2563eb', Low:'#16a34a' };
+const zoneOf = n => ZONES.find(z => z.name === n) || { name:n, short:n, ll:[2.3138,102.3211] };
+
+function svgPhoto(kind, label) {
+  const road = '<rect width="400" height="260" fill="#cfe5fb"/><path d="M0 110 Q90 80 190 105 T400 100 V260 H0Z" fill="#2f3e50"/><path d="M110 260 L190 110" stroke="#facc15" stroke-width="7"/>';
+  const items = {
+    pothole:'<ellipse cx="250" cy="185" rx="62" ry="22" fill="#111827"/><ellipse cx="250" cy="186" rx="42" ry="12" fill="#2b7ca8"/><path d="M175 205 l12 -42 l12 42z" fill="#f97316"/>',
+    repaired:'<polygon points="200,170 300,170 315,215 190,215" fill="#1f2937" stroke="#64748b" stroke-width="2"/>',
+    curb:'<rect x="0" y="195" width="400" height="22" fill="#e5e7eb"/><path d="M60 195 l40 22 M150 195 l40 22 M240 195 l40 22 M330 195 l40 22" stroke="#facc15" stroke-width="8"/><path d="M180 195 l30 -14 l20 14z" fill="#111827"/>',
+    subsidence:'<polygon points="200,170 270,160 330,185 290,218 215,210" fill="#111827" stroke="#f97316" stroke-width="3"/>',
+    crossing:'<g fill="#e5e7eb" opacity=".35"><rect x="170" y="150" width="14" height="70"/><rect x="200" y="150" width="14" height="70"/><rect x="230" y="150" width="14" height="70"/></g>',
+    bump:'<ellipse cx="250" cy="190" rx="75" ry="18" fill="#1f2937" stroke="#facc15" stroke-width="3" stroke-dasharray="8 5"/>',
+    drain:'<rect x="200" y="175" width="90" height="40" fill="#0f172a" stroke="#94a3b8" stroke-width="3"/><path d="M215 175 v40 M235 175 v40 M255 175 v40 M275 175 v40" stroke="#475569" stroke-width="3"/>'
+  };
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">' + road + (items[kind]||'') +
+    '<rect x="10" y="232" width="' + (label.length*7+16) + '" height="20" rx="3" fill="#0f172a" opacity=".85"/><text x="18" y="246" font-family="monospace" font-size="11" fill="#fff">' + label + '</text></svg>';
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
+
+const SEED_USERS = [
+  { id:'D032510226', name:'Muhammad Ammar Hariz Bin Yazid Hamdi', email:'d032510226@student.utem.edu.my', phone:'012-3456789', role:'reporter', password:'password123', active:1 },
+  { id:'D032510545', name:'Muhammad Ameer Amsyar Bin Hamdan', email:'d032510545@student.utem.edu.my', phone:'012-6548921', role:'reporter', password:'password123', active:1 },
+  { id:'D032510516', name:'Ahmad Ariq Bin Azwar', email:'d032510516@student.utem.edu.my', phone:'011-2223334', role:'reporter', password:'password123', active:1 },
+  { id:'D032510547', name:'Fariz Zafar Bin Che Hussin', email:'d032510547@student.utem.edu.my', phone:'013-4445556', role:'reporter', password:'password123', active:1 },
+  { id:'PPP-PIC-01', name:'Ir. Ts. Hjh Azlianor / PPP PIC', email:'ppp.admin@utem.edu.my', phone:'06-2702000', role:'admin', password:'admin12345', active:1 },
+  { id:'CON-UTEM-01', name:'Syarikat Pembinaan Jalan Melaka Sdn. Bhd.', email:'dispatch@spjmelaka.com.my', phone:'06-2882211', role:'contractor', password:'vendor12345', active:1 },
+  { id:'CON-UTEM-02', name:'Melaka Civil & Asphalt Engineering Sdn. Bhd.', email:'ops@melakacivil.com.my', phone:'06-2883322', role:'contractor', password:'vendor12345', active:1 },
+  { id:'CON-UTEM-03', name:'Tuah Infra Maintenance Enterprise', email:'hello@tuahinfra.my', phone:'06-2884433', role:'contractor', password:'vendor12345', active:1 },
+  { id:'CON-UTEM-04', name:'Hang Tuah Paving & Civil Works (Legacy)', email:'admin@htpaving.my', phone:'06-2885544', role:'contractor', password:'vendor12345', active:0 }
+];
+function ensureUsers() {
+  const u = jget(KEY_USERS, []); let ch = false;
+  SEED_USERS.forEach(s => { if (!u.some(x => x.id === s.id)) { u.push(s); ch = true; } });
+  if (ch || !localStorage.getItem(KEY_USERS)) jset(KEY_USERS, u);
+}
+const H = (at, from, to, by, note) => ({ at, from, to, by, note });
+function seedReports() {
+  const R1 = 'Muhammad Ammar Hariz (Reporter)', ADM = 'PPP Admin', C1 = 'Contractor';
+  return [
+    { id:'HR-2026-0089', zone:ZONES[3].name, category:CATS[2], desc:'Zebra crossing near the library is almost invisible.', photo:svgPhoto('crossing','crossing_lib.jpg'), photoName:'crossing_lib.jpg', reporterId:'D032510226', reporterName:'Muhammad Ammar Hariz', created:'2026-10-28T10:00:00', status:'Completed', priority:'Medium', contractorId:'CON-UTEM-01', target:'2026-10-31', adminRemarks:'Thermoplastic road marking repainted and verified per SOP PK02.', pinned:0, lat:null, lng:null, caption:'', duplicate:0, rework:'', claim:{ photo:svgPhoto('repaired','AFTER: crossing_done.jpg'), name:'crossing_done.jpg', notes:'Repainted with thermoplastic paint.', at:'2026-10-30T15:00:00' },
+      history:[H('2026-10-28T10:00:00',null,'Reported',R1,''),H('2026-10-28T14:00:00','Reported','Assigned',ADM,'Assigned for repainting.'),H('2026-10-29T09:00:00','Assigned','In Progress',C1,'Work started.'),H('2026-10-30T15:00:00','In Progress','Pending Verification',C1,'Completion claim submitted.'),H('2026-10-31T10:00:00','Pending Verification','Completed',ADM,'Verified per SOP PK02.')] },
+    { id:'HR-2026-0094', zone:ZONES[1].name, category:CATS[3], desc:'Crack on road near main gate.', photo:svgPhoto('subsidence','gate_crack.jpg'), photoName:'gate_crack.jpg', reporterId:'D032510226', reporterName:'Muhammad Ammar Hariz', created:'2026-11-01T11:00:00', status:'Rejected', priority:'', contractorId:'', target:'', adminRemarks:'Duplicate of active report #HR-2026-0092 in Main Gate Zone. Record kept per BR-06.', pinned:0, lat:null, lng:null, caption:'', duplicate:1, rework:'', claim:null,
+      history:[H('2026-11-01T11:00:00',null,'Reported',R1,''),H('2026-11-01T15:00:00','Reported','Rejected',ADM,'Duplicate of #HR-2026-0092.')] },
+    { id:'HR-2026-0098', zone:ZONES[4].name, category:CATS[0], desc:'Cold-mix patch along Dewan Kuliah road is damaged.', photo:svgPhoto('pothole','kuliah_patch.jpg'), photoName:'kuliah_patch.jpg', reporterId:'D032510516', reporterName:'Ahmad Ariq', created:'2026-11-02T09:30:00', status:'In Progress', priority:'High', contractorId:'CON-UTEM-01', target:'2026-11-12', adminRemarks:'Verified.', pinned:0, lat:null, lng:null, caption:'', duplicate:0,
+      rework:"Marked 'Tidak Sempurna' per SOP PK02 Clause 6.7.4 during site inspection. Cold-mix patch edge is uneven by 3cm and pooling water. Re-compact with hot-mix asphalt and upload new post-repair photo.",
+      claim:{ photo:svgPhoto('repaired','AFTER: kuliah_after.jpg'), name:'kuliah_after.jpg', notes:'Patched with cold-mix.', at:'2026-11-05T16:00:00' },
+      history:[H('2026-11-02T09:30:00',null,'Reported','Ahmad Ariq (Reporter)',''),H('2026-11-02T13:00:00','Reported','Assigned',ADM,'Assigned.'),H('2026-11-03T08:30:00','Assigned','In Progress',C1,'Started.'),H('2026-11-05T16:00:00','In Progress','Pending Verification',C1,'Claim submitted.'),H('2026-11-06T10:00:00','Pending Verification','In Progress',ADM,'Defective — rework required.')] },
+    { id:'HR-2026-0101', zone:ZONES[2].name, category:CATS[1], desc:'Crushed concrete curbstone along Kompleks Satria bend.', photo:svgPhoto('curb','curb_satria.png'), photoName:'curb_satria.png', reporterId:'D032510226', reporterName:'Muhammad Ammar Hariz', created:'2026-11-04T08:20:00', status:'Assigned', priority:'High', contractorId:'CON-UTEM-01', target:'2026-11-12', adminRemarks:'Replace 3m damaged curb section and repaint yellow-black hazard stripes.', pinned:1, lat:2.3170, lng:102.3250, caption:'Damaged Curb - Keep Right', duplicate:0, rework:'', claim:null,
+      history:[H('2026-11-04T08:20:00',null,'Reported',R1,''),H('2026-11-04T11:00:00','Reported','Assigned',ADM,'Scheduled for curbstone replacement by 12 Nov 2026.')] },
+    { id:'HR-2026-0102', zone:ZONES[4].name, category:CATS[4], desc:'Exposed aggregate and deep cavity across speed bump approaching Dewan Kuliah.', photo:svgPhoto('bump','broken_asphalt_kuliah.jpg'), photoName:'broken_asphalt_kuliah.jpg', reporterId:'D032510547', reporterName:'Fariz Zafar', created:'2026-11-03T09:00:00', status:'Pending Verification', priority:'Medium', contractorId:'CON-UTEM-02', target:'2026-11-10', adminRemarks:'Resurface speed bump.', pinned:0, lat:null, lng:null, caption:'', duplicate:0, rework:'',
+      claim:{ photo:svgPhoto('bump','AFTER: speedbump_repaved_proof.jpg'), name:'speedbump_repaved_proof.jpg', notes:'Resurfaced speed bump profile with AC14 asphalt and applied reflective yellow thermoplastic stripes.', at:'2026-11-08T14:00:00' },
+      history:[H('2026-11-03T09:00:00',null,'Reported','Fariz Zafar (Reporter)',''),H('2026-11-03T12:00:00','Reported','Assigned',ADM,'Assigned.'),H('2026-11-05T08:00:00','Assigned','In Progress',C1,'Started.'),H('2026-11-08T14:00:00','In Progress','Pending Verification',C1,'Claim submitted.')] },
+    { id:'HR-2026-0104', zone:ZONES[0].name, category:CATS[0], desc:'Deep sharp-edged pothole approximately 60cm wide in the left turning lane exiting FTMK Roundabout toward Kompleks Kuliah. Collects rainwater and poses severe tire hazard to motorcycles.', photo:svgPhoto('pothole','potholes_01.jpg'), photoName:'pothole_ftmk.jpg', reporterId:'D032510226', reporterName:'Muhammad Ammar Hariz', created:'2026-11-06T09:15:00', status:'In Progress', priority:'Critical', contractorId:'CON-UTEM-01', target:'2026-11-10', adminRemarks:'Assigned to Syarikat Pembinaan Jalan Melaka. Public map alert active.', pinned:1, lat:2.3140, lng:102.3200, caption:'Deep Pothole - Slow Down', duplicate:0, rework:'', claim:null,
+      history:[H('2026-11-06T09:15:00',null,'Reported',R1,''),H('2026-11-06T11:40:00','Reported','Assigned',ADM,"Verified photo; pinned 'Deep Pothole - Slow Down' to map."),H('2026-11-07T08:30:00','Assigned','In Progress',C1,'Barricades deployed; cutting damaged asphalt edge.')] },
+    { id:'HR-2026-0105', zone:ZONES[1].name, category:CATS[6], desc:'Left lane blocked by construction near main gate.', photo:svgPhoto('subsidence','gate_works.jpg'), photoName:'gate_works.jpg', reporterId:'D032510545', reporterName:'Muhammad Ameer Amsyar', created:'2026-11-07T10:00:00', status:'In Progress', priority:'Critical', contractorId:'CON-UTEM-02', target:'2026-11-14', adminRemarks:'Lane closure confirmed.', pinned:1, lat:2.3095, lng:102.3185, caption:'Under Construction - Left Lane Closed', duplicate:0, rework:'', claim:null,
+      history:[H('2026-11-07T10:00:00',null,'Reported','Muhammad Ameer Amsyar (Reporter)',''),H('2026-11-07T11:30:00','Reported','Assigned',ADM,'Assigned.'),H('2026-11-08T08:00:00','Assigned','In Progress',C1,'Works started.')] },
+    { id:'HR-2026-0106', zone:ZONES[3].name, category:CATS[4], desc:'Speed bump surface worn out near library.', photo:svgPhoto('bump','bump_lib.jpg'), photoName:'bump_lib.jpg', reporterId:'D032510516', reporterName:'Ahmad Ariq', created:'2026-11-07T14:00:00', status:'Assigned', priority:'Medium', contractorId:'CON-UTEM-02', target:'2026-11-15', adminRemarks:'Repave.', pinned:1, lat:2.3125, lng:102.3225, caption:'Speed Bump Repaving Ahead', duplicate:0, rework:'', claim:null,
+      history:[H('2026-11-07T14:00:00',null,'Reported','Ahmad Ariq (Reporter)',''),H('2026-11-08T09:00:00','Reported','Assigned',ADM,'Assigned.')] },
+    { id:'HR-2026-0108', zone:ZONES[1].name, category:CATS[3], desc:'Severe asphalt subsidence near the Main Gate arch.', photo:svgPhoto('subsidence','main_gate_subsidence.jpg'), photoName:'main_gate_subsidence.jpg', reporterId:'D032510516', reporterName:'Ahmad Ariq', created:'2026-11-09T08:00:00', status:'Reported', priority:'', contractorId:'', target:'', adminRemarks:'', pinned:0, lat:null, lng:null, caption:'', duplicate:1, rework:'', claim:null,
+      history:[H('2026-11-09T08:00:00',null,'Reported','Ahmad Ariq (Reporter)','')] },
+    { id:'HR-2026-0109', zone:ZONES[5].name, category:CATS[5], desc:'Broken storm drain grate beside Canselori loop.', photo:svgPhoto('drain','canselori_drain.jpg'), photoName:'canselori_drain.jpg', reporterId:'D032510547', reporterName:'Fariz Zafar', created:'2026-11-09T09:30:00', status:'Reported', priority:'', contractorId:'', target:'', adminRemarks:'', pinned:0, lat:null, lng:null, caption:'', duplicate:0, rework:'', claim:null,
+      history:[H('2026-11-09T09:30:00',null,'Reported','Fariz Zafar (Reporter)','')] }
+  ];
+}
+ensureUsers();
+if (!localStorage.getItem(KEY_REPORTS)) jset(KEY_REPORTS, seedReports());
+const getReports = () => jget(KEY_REPORTS, []);
+const saveReports = r => jset(KEY_REPORTS, r);
+const getUsers = () => jget(KEY_USERS, []);
+const userById = id => getUsers().find(u => u.id === id);
+function resetDemo() {
+  if (!confirm('Reset all reports and accounts back to demo data?')) return;
+  localStorage.removeItem(KEY_REPORTS); localStorage.removeItem(KEY_USERS);
+  location.reload();
+}
+
+/* ================= ROLE CONFIG ================= */
+const ROLE = {
+  reporter: { logo:'UTeM', logoCls:'bg-blue-600', title:'HAZARD PORTAL', sub:'REPORTER WORKSPACE', subCls:'text-blue-400', nav:[['tracker','My Reports & Tracker','UC-03'],['submit','Submit Hazard Report','UC-02'],['map','Campus Hazard Alert Map','UC-06']] },
+  contractor: { logo:'🏗', logoCls:'bg-amber-500 text-base', title:'VENDOR DISPATCH', sub:'CONTRACTOR PORTAL', subCls:'text-amber-400', nav:[['orders','Assigned Work Orders','UC-07'],['claim','Submit Completion Proof','UC-08'],['map','Campus Alert Map','UC-06']] },
+  admin: { logo:'PPP', logoCls:'bg-indigo-600', title:'PPP ADMIN COMMAND', sub:'MAINTENANCE OFFICER PIC', subCls:'text-blue-400', nav:[['triage','Triage, Assign & Pin Map','UC-04/05'],['verify','PK02 Repair Verification','UC-09'],['analytics','Operational Analytics','UC-10'],['users','User & Vendor Accounts','UC-11']] }
+};
+const cfg = ROLE[S && S.role] || ROLE.reporter;
+const TITLES = {
+  tracker:'My Submitted Reports & Lifecycle Status Tracker (UC-03)', submit:'Submit Road Hazard Report Form (UC-02)', map:'Interactive Campus Hazard Alert Map (UC-06)',
+  orders:'Assigned Maintenance Work Orders (UC-07)', claim:'Submit Post-Repair Completion Claim & Proof (UC-08)',
+  triage:'Report Review, Contractor Assignment & Public Alert Map Pinning Studio (UC-04 & UC-05)', verify:'SOP PK02 Post-Repair Inspection & Verification Queue (UC-09)',
+  analytics:'Operational Summary & Maintenance Analytics Dashboard (UC-10)', users:'User & Certified Contractor Account Management (UC-11)'
+};
+let view = cfg.nav[0][0];
+const ST = { selTracker:null, selTriage:null, selVerify:null, claimId:null, photo:null, after:null, pin:null, flt:{status:'',cat:'',zone:''} };
+let map = null;
+
+function badge(s) {
+  const c = { 'Reported':'bg-slate-100 text-slate-700 border-slate-300', 'Assigned':'bg-blue-50 text-blue-700 border-blue-200', 'In Progress':'bg-amber-50 text-amber-700 border-amber-300', 'Pending Verification':'bg-purple-50 text-purple-700 border-purple-200', 'Completed':'bg-emerald-50 text-emerald-700 border-emerald-300', 'Rejected':'bg-red-50 text-red-700 border-red-200' }[s] || 'bg-slate-100';
+  return '<span class="mono text-[10px] font-semibold px-2 py-0.5 rounded-full border ' + c + '">' + esc(s) + '</span>';
+}
+function pBadge(p) { if (!p) return ''; const c = { Critical:'bg-red-50 text-red-700 border-red-200', High:'bg-amber-50 text-amber-700 border-amber-200', Medium:'bg-blue-50 text-blue-700 border-blue-200', Low:'bg-emerald-50 text-emerald-700 border-emerald-200' }[p]; return '<span class="mono text-[10px] font-semibold px-2 py-0.5 rounded border ' + c + '">PRIORITY: ' + p.toUpperCase() + '</span>'; }
+const isOpen = r => !['Completed','Rejected','Cancelled'].includes(r.status);
+const stat = (label, val, sub, col) => '<div class="card p-4"><div class="mono text-[10px] tracking-wide ' + (col||'text-slate-500') + '">' + label + '</div><div class="mono text-3xl font-bold mt-2">[ ' + val + ' ]</div><div class="mono text-[10px] text-slate-400 mt-1">' + sub + '</div></div>';
+
+/* ================= PHOTO ================= */
+function readImage(file) {
+  return new Promise((res, rej) => {
+    if (!/^image\/(jpeg|png)$/.test(file.type)) return rej('Only JPEG or PNG images are allowed.');
+    if (file.size > 5*1024*1024) return rej('Image exceeds the 5 MB limit.');
+    const fr = new FileReader();
+    fr.onload = () => { const im = new Image();
+      im.onload = () => { const sc = Math.min(1, 900/Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = im.width*sc; c.height = im.height*sc; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res({ data:c.toDataURL('image/jpeg', .7), name:file.name, size:file.size }); };
+      im.onerror = () => rej('Could not read this image.'); im.src = fr.result; };
+    fr.onerror = () => rej('Could not read this file.'); fr.readAsDataURL(file);
+  });
+}
+async function pickPhoto(input, key, previewId) {
+  const f = input.files[0]; if (!f) return;
+  try { ST[key] = await readImage(f); $(previewId).innerHTML = photoPreview(ST[key]); }
+  catch (e) { ST[key] = null; input.value = ''; $(previewId).innerHTML = '<div class="text-sm text-red-600 p-3">' + esc(e) + '</div>'; }
+}
+const photoPreview = p => '<img src="' + p.data + '" class="w-full rounded-lg border border-slate-200 mb-2"><div class="flex justify-between text-[11px] mono"><span>' + esc(p.name) + ' • ' + (p.size/1048576).toFixed(2) + ' MB</span><span class="text-emerald-600 font-semibold">READY</span></div>';
+
+/* ================= MODAL ================= */
+function openModal(html) { const m = $('modal'); m.innerHTML = '<div class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">' + html + '</div>'; m.classList.remove('hidden'); m.classList.add('flex'); }
+function closeModal() { const m = $('modal'); m.classList.add('hidden'); m.classList.remove('flex'); m.innerHTML = ''; }
+$('modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });
+
+/* ================= NAV / RENDER ================= */
+function go(v) { view = v; render(); window.scrollTo(0, 0); }
+function renderShell() {
+  $('brand-logo').textContent = cfg.logo; $('brand-logo').className += ' ' + cfg.logoCls;
+  $('brand-title').textContent = cfg.title; $('brand-sub').textContent = cfg.sub; $('brand-sub').classList.add(cfg.subCls);
+  $('who-name').textContent = S.name; $('who-meta').textContent = S.id + ' • ' + S.role;
+  $('nav').innerHTML = cfg.nav.map(n => '<button data-v="' + n[0] + '" onclick="go(\'' + n[0] + '\')" class="navbtn w-full flex items-center justify-between gap-2 text-left text-[13px] px-3 py-3 rounded-lg text-slate-300 hover:bg-slate-800"><span>' + n[1] + '</span><span class="mono text-[9px] bg-slate-900/70 px-1.5 py-0.5 rounded shrink-0">' + n[2] + '</span></button>').join('');
+}
+function render() {
+  if (map) { map.remove(); map = null; }
+  document.querySelectorAll('.navbtn').forEach(b => b.classList.toggle('active', b.dataset.v === view));
+  $('page-title').textContent = TITLES[view];
+  const alerts = getReports().filter(r => r.pinned).length;
+  $('head-right').innerHTML = S.role === 'reporter'
+    ? '<button onclick="go(\'map\')" class="mono text-xs px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800">● ' + alerts + ' Active Campus Road Alerts</button><button onclick="go(\'submit\')" class="btn btn-blue">+ Report New Road Hazard</button>'
+    : S.role === 'contractor' ? '<span class="mono text-[11px] px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700">Rule BR-02: Self-Assignment Prohibited</span>'
+    : '<span class="mono text-[11px] px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700">BR-06 Soft-Delete Enforced (No DELETE FROM)</span>';
+  ({ tracker:vTracker, submit:vSubmit, map:vMap, orders:vOrders, claim:vClaim, triage:vTriage, verify:vVerify, analytics:vAnalytics, users:vUsers })[view]();
+}
+
+/* ---------- Leaflet helper ---------- */
+function mountMap(id, center, zoom) {
+  if (typeof L === 'undefined') { $(id).innerHTML = '<div class="h-full flex items-center justify-center text-sm text-slate-500 p-6 text-center">Map library could not load. Check your internet connection (Leaflet + OpenStreetMap tiles required).</div>'; return null; }
+  map = L.map(id).setView(center, zoom);
+  const m0 = map;
+  const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(m0);
+  // Kalau OSM block (cth. buka guna file:// = tiada Referer), tukar ke tile berasaskan data OSM yang sama (CARTO)
+  const carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { subdomains:'abcd', maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>' });
+  L.control.layers({ 'OpenStreetMap': osm, 'OSM data (CARTO)': carto }, null, { position:'topright' }).addTo(m0);
+  // OSM hantar gambar "Access blocked" dengan status 403 (browser tetap paparkan sebagai tile),
+  // jadi semak status sebenar guna fetch; kalau bukan 200, tukar ke tile CARTO.
+  const useBackup = () => { if (m0 !== map || !m0.hasLayer(osm)) return; m0.removeLayer(osm); carto.addTo(m0); toast('OpenStreetMap server blocked this page — using backup tiles (same OSM data). Run via localhost for the standard OSM layer.'); };
+  const ctl = new AbortController(); setTimeout(() => ctl.abort(), 6000);
+  fetch('https://tile.openstreetmap.org/10/801/508.png', { mode:'cors', signal:ctl.signal }).then(r => { if (!r.ok) useBackup(); }).catch(useBackup);
+  setTimeout(() => map && map.invalidateSize(), 150);
+  return map;
+}
+const popupHtml = r => '<div style="min-width:180px"><div class="mono" style="font-size:10px;color:#64748b">#' + r.id + '</div><b>' + esc(r.caption || r.category) + '</b><br><span style="font-size:11px">' + esc(zoneOf(r.zone).short) + '</span><br><span style="font-size:11px;color:' + (PCOL[r.priority]||'#333') + '">Priority: ' + esc(r.priority) + ' • ' + esc(r.status) + '</span>' + (r.photo ? '<img src="' + r.photo + '" style="width:100%;margin-top:6px;border-radius:4px">' : '') + '</div>';
+
+/* ================= REPORTER ================= */
+function vTracker() {
+  const mine = getReports().filter(r => r.reporterId === S.id).sort((a, b) => b.created.localeCompare(a.created));
+  const cnt = s => mine.filter(r => s.includes(r.status)).length;
+  const sel = mine.find(r => r.id === ST.selTracker) || mine.find(isOpen) || mine[0];
+  let feat = '<div class="card p-8 text-center text-slate-500 text-sm">You have not submitted any hazard reports yet. <button class="text-blue-600 font-semibold" onclick="go(\'submit\')">Report a hazard →</button></div>';
+  if (sel) {
+    const idx = STEPS.indexOf(sel.status);
+    const contractor = sel.contractorId ? (userById(sel.contractorId) || {}).name : '';
+    const stepHtml = STEPS.map((s, i) => {
+      const h = sel.history.filter(x => x.to === s).pop();
+      const done = sel.status !== 'Rejected' && i < idx, cur = sel.status !== 'Rejected' && i === idx;
+      const cls = done ? 'border-emerald-300 bg-emerald-50' : cur ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50 opacity-60';
+      return '<div class="border rounded-lg p-3 ' + cls + '"><div class="text-xs font-semibold">' + (done || (cur && s === 'Completed') ? '✓ ' : '') + (i+1) + '. ' + s + '</div><div class="mono text-[10px] text-slate-500 mt-1">' + (h ? fmtT(h.at) : 'Awaiting') + '</div></div>';
+    }).join('');
+    const trail = sel.history.map(h => '<div class="border border-slate-200 rounded-lg p-3 bg-white"><div class="mono text-[10px] text-slate-400">' + fmtT(h.at) + '</div><div class="text-xs font-semibold mt-1">' + (h.from || 'NULL') + ' → ' + h.to + '</div><div class="text-[11px] text-slate-500 mt-1">' + (h.note ? esc(h.by + ': "' + h.note + '"') : 'By: ' + esc(h.by)) + '</div></div>').join('');
+    feat = '<div class="card p-5 mb-6"><div class="flex flex-wrap justify-between gap-3"><div><div class="flex flex-wrap items-center gap-2"><span class="mono text-xs text-blue-600 font-semibold">#' + sel.id + '</span>' + badge(sel.status) + pBadge(sel.priority) + '</div>' +
+      '<h3 class="font-bold mt-2">' + esc(sel.desc.length > 70 ? sel.category + ' at ' + zoneOf(sel.zone).short : sel.desc) + '</h3><div class="text-xs text-slate-500 mt-1">Zone: <b>' + esc(zoneOf(sel.zone).short) + '</b> • Category: <b>' + esc(sel.category) + '</b> • Submitted: ' + fmtT(sel.created) + '</div></div>' +
+      (contractor ? '<div class="mono text-[11px] text-right text-slate-500">Assigned Contractor (PK02 6.2):<br><b class="text-slate-800">' + esc(contractor) + '</b><br><span class="text-blue-600">Target Completion: ' + fmtD(sel.target) + '</span></div>' : '') + '</div>' +
+      '<div class="mono text-[10px] text-slate-400 mt-5 mb-2">STANDARD STATUS LIFECYCLE PROGRESSION (BUSINESS RULE BR-01):</div>' +
+      (sel.status === 'Rejected' ? '<div class="border border-red-200 bg-red-50 rounded-lg p-3 text-sm text-red-700">This report was Rejected. See remarks below. Record preserved per BR-06.</div>' : '<div class="grid grid-cols-2 lg:grid-cols-5 gap-2">' + stepHtml + '</div>') +
+      '<div class="border border-slate-200 rounded-lg p-4 mt-4 bg-slate-50"><div class="flex justify-between mono text-[10px] text-slate-500 mb-3"><span>↻ APPEND-ONLY STATUS_HISTORY AUDIT TRAIL (FR-13)</span><span>IMMUTABLE CHRONOLOGICAL LOG</span></div><div class="grid md:grid-cols-3 gap-3">' + trail + '</div></div></div>';
+  }
+  const rows = mine.map(r => '<tr class="border-t border-slate-100 hover:bg-slate-50 cursor-pointer" onclick="ST.selTracker=\'' + r.id + '\';render()"><td class="p-3 mono text-xs text-blue-600 font-semibold">#' + r.id + '</td><td class="p-3 text-xs"><b>' + esc(r.category) + '</b><br><span class="text-slate-500">' + esc(zoneOf(r.zone).short) + '</span></td><td class="p-3 mono text-xs">' + fmtD(r.created) + '</td><td class="p-3">' + badge(r.status) + '</td><td class="p-3 text-xs ' + (r.status === 'Rejected' ? 'text-red-600' : 'text-slate-600') + '">' + esc(r.adminRemarks || (r.duplicate ? 'Flagged as potential duplicate — awaiting PPP review.' : 'Awaiting PPP Admin review.')) + '</td><td class="p-3 text-right"><span class="mono text-[11px] bg-slate-100 px-2 py-1 rounded">' + esc(r.photoName || 'photo.jpg') + '</span></td></tr>').join('');
+  $('content').innerHTML = '<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">' +
+    stat('MY TOTAL SUBMISSIONS', p2(mine.length), 'Filtered to ' + esc(S.id)) + stat('ASSIGNED / IN PROGRESS', p2(cnt(['Assigned','In Progress','Pending Verification'])), 'Pinned on Public Alert Map', 'text-amber-700') +
+    stat('COMPLETED & VERIFIED', p2(cnt(['Completed'])), 'Inspected per SOP PK02', 'text-emerald-700') + stat('REJECTED (DUPLICATE)', p2(cnt(['Rejected'])), 'Preserved in audit log (BR-06)', 'text-red-700') + '</div>' + feat +
+    '<div class="card overflow-x-auto"><div class="p-5 flex justify-between items-center"><div><h3 class="font-bold">Personal Hazard Submission History (FR-04)</h3><p class="text-xs text-slate-500">Showing records belonging exclusively to authenticated Reporter ' + esc(S.id) + '. Click a row to view its lifecycle.</p></div><span class="mono text-[10px] bg-slate-100 border border-slate-200 px-2 py-1 rounded">RBAC Guard: Own Rows Only</span></div>' +
+    '<table class="w-full text-left"><thead><tr class="mono text-[10px] text-slate-400 bg-slate-50"><th class="p-3">TRACKING ID</th><th class="p-3">CATEGORY & CAMPUS ZONE</th><th class="p-3">DATE SUBMITTED</th><th class="p-3">CURRENT STATUS</th><th class="p-3">PPP ADMIN FEEDBACK / REMARKS</th><th class="p-3 text-right">EVIDENCE</th></tr></thead><tbody>' + (rows || '<tr><td colspan="6" class="p-6 text-center text-sm text-slate-400">No records.</td></tr>') + '</tbody></table></div>';
+}
+
+function dupCheck(zone) {
+  const d = getReports().filter(r => r.zone === zone && isOpen(r));
+  return d.length ? '<div class="border border-amber-300 bg-amber-50 rounded-lg p-3 text-xs text-amber-900 my-3"><b>⚠ Business Rule BR-03 Duplicate Check Notice:</b><br>' + d.length + ' active hazard report (' + d.map(r => '#' + r.id).join(', ') + ') already exists in <b>' + esc(zoneOf(zone).short) + '</b>. Your report will still be saved with status <b>Reported</b> and automatically set <span class="mono">duplicate_flag = 1</span> for the reviewing PPP Admin.</div>' : '';
+}
+function vSubmit() {
+  ST.photo = null;
+  $('content').innerHTML = '<div class="card p-6 max-w-4xl"><span class="tag">UC-02 • FR-03 • Rule BR-03</span><h2 class="text-xl font-bold mt-2">Lodge New Campus Road Hazard Report</h2><p class="text-xs text-slate-500 mb-2">All fields including photographic evidence (JPEG/PNG ≤ 5 MB) are mandatory so PPP officers can dispatch contractors without preliminary site visits.</p><span class="mono text-[11px] bg-slate-50 border border-slate-200 px-2 py-1 rounded">Auto-Status on Submit: Reported</span><hr class="my-5">' +
+    '<form id="rep-form" class="grid md:grid-cols-2 gap-6" novalidate><div><label class="lbl">1. Campus Location Zone (Preloaded Reference Data) *</label><select id="f-zone" class="inp" onchange="$(\'dup\').innerHTML=dupCheck(this.value)"><option value="">— Select zone —</option>' + ZONES.map(z => '<option value="' + esc(z.name) + '">' + esc(z.name) + '</option>').join('') + '</select><div id="dup"></div>' +
+    '<label class="lbl mt-3">2. Hazard Category (Preloaded Reference Data) *</label><select id="f-cat" class="inp"><option value="">— Select category —</option>' + CATS.map(c => '<option>' + c + '</option>').join('') + '</select>' +
+    '<label class="lbl mt-3">3. Detailed Hazard & Landmark Description *</label><textarea id="f-desc" rows="5" class="inp" placeholder="Describe the hazard and nearby landmark…"></textarea></div>' +
+    '<div><label class="lbl">4. Mandatory Photographic Evidence (BR-03) *</label><label class="block border-2 border-dashed border-blue-300 rounded-xl p-4 bg-blue-50/30 cursor-pointer text-center"><input id="f-photo" type="file" accept="image/jpeg,image/png" class="hidden" onchange="pickPhoto(this,\'photo\',\'prev\')"><div id="prev"><div class="text-3xl">📷</div><div class="text-sm text-slate-600 mt-1">Click to upload JPEG / PNG (max 5 MB)</div></div></label></div>' +
+    '<div id="f-err" class="hidden md:col-span-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5"></div>' +
+    '<div class="md:col-span-2 flex justify-end gap-2"><button type="button" class="btn btn-line" onclick="go(\'tracker\')">Cancel</button><button type="submit" class="btn btn-blue">✈ Submit Hazard Report (UC-02)</button></div></form></div>';
+  $('rep-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const zone = $('f-zone').value, cat = $('f-cat').value, desc = $('f-desc').value.trim();
+    const err = m => { $('f-err').textContent = m; $('f-err').classList.remove('hidden'); };
+    if (!zone || !cat || !desc) return err('Zone, category and description are all required.');
+    if (desc.length < 10) return err('Please describe the hazard in at least 10 characters.');
+    if (!ST.photo) return err('Photographic evidence is mandatory (JPEG/PNG up to 5 MB).');
+    const all = getReports(), n = Math.max(...all.map(r => parseInt(r.id.slice(-4)) || 0), 0) + 1;
+    const id = 'HR-2026-' + String(n).padStart(4, '0'), t = nowISO(), dup = all.some(r => r.zone === zone && isOpen(r)) ? 1 : 0;
+    all.push({ id, zone, category:cat, desc, photo:ST.photo.data, photoName:ST.photo.name, reporterId:S.id, reporterName:S.name, created:t, status:'Reported', priority:'', contractorId:'', target:'', adminRemarks:'', pinned:0, lat:null, lng:null, caption:'', duplicate:dup, rework:'', claim:null, history:[H(t, null, 'Reported', S.name + ' (Reporter)', '')] });
+    if (!saveReports(all)) return;
+    ST.selTracker = id; toast('Report #' + id + ' submitted. Status: Reported' + (dup ? ' (duplicate flag set)' : '')); go('tracker');
+  });
+}
+
+/* ---------- Shared: map view ---------- */
+function vMap() {
+  const pins = getReports().filter(r => r.pinned);
+  $('content').innerHTML = '<div class="grid xl:grid-cols-3 gap-5"><div class="xl:col-span-2 card overflow-hidden"><div class="p-3 flex flex-wrap items-center justify-between gap-2 text-xs"><div><span class="tag">UC-06 • FR-08 • BR-05</span> <b class="ml-2">Interactive Campus Hazard Alert Map (Leaflet.js + OpenStreetMap)</b></div><div class="mono text-[11px] flex gap-3">' + ['Critical','High','Medium','Low'].map(p => '<span><span style="color:' + PCOL[p] + '">●</span> ' + p + '</span>').join('') + '</div></div><div id="lmap" style="height:520px"></div><div class="mono text-[10px] bg-slate-900 text-slate-300 px-4 py-2">Rule BR-05: Only verified hazards in \'Assigned\' or \'In Progress\' state appear. Completed/Rejected pins auto-deactivate.</div></div>' +
+    '<div class="card p-5 h-fit"><div class="flex justify-between"><h3 class="font-bold">Active Public Road Warnings</h3><span class="mono text-[10px] bg-amber-50 text-amber-800 px-2 py-1 rounded">is_pinned = 1</span></div><p class="text-xs text-slate-500 mb-3">Click any active alert below to focus the map pin.</p><div class="space-y-3">' +
+    (pins.map(r => '<button onclick="focusPin(\'' + r.id + '\')" class="w-full text-left border border-slate-200 rounded-lg p-3 hover:bg-slate-50"><div class="flex justify-between"><span class="mono text-[10px] text-blue-600">#' + r.id + '</span><span class="mono text-[10px] px-2 rounded" style="background:' + PCOL[r.priority] + '22;color:' + PCOL[r.priority] + '">' + r.priority + '</span></div><div class="text-xs font-bold mt-1">"' + esc(r.caption) + '"</div><div class="mono text-[10px] text-slate-500">' + esc(zoneOf(r.zone).short) + ' • ' + r.status + '</div></button>').join('') || '<div class="text-sm text-slate-400">No active alerts.</div>') + '</div></div></div>';
+  const m = mountMap('lmap', [2.3138, 102.3211], 16); if (!m) return;
+  window._markers = {};
+  pins.forEach(r => { const mk = L.circleMarker([r.lat, r.lng], { radius:10, color:'#fff', weight:2, fillColor:PCOL[r.priority], fillOpacity:1 }).addTo(m).bindPopup(popupHtml(r)); window._markers[r.id] = mk; });
+}
+function focusPin(id) { const mk = window._markers && window._markers[id]; if (mk && map) { map.setView(mk.getLatLng(), 18); mk.openPopup(); } }
+
+/* ================= CONTRACTOR ================= */
+const myOrders = () => getReports().filter(r => r.contractorId === S.id);
+function vOrders() {
+  const o = myOrders(), c = s => o.filter(r => r.status === s).length;
+  const rework = o.filter(r => r.status === 'In Progress' && r.rework);
+  const active = o.filter(r => ['Assigned','In Progress','Pending Verification'].includes(r.status)).sort((a, b) => a.target.localeCompare(b.target));
+  const rw = rework.map(r => '<div class="border border-amber-300 bg-amber-50 rounded-xl p-5 mb-5"><div class="flex flex-wrap justify-between gap-2"><div><span class="mono text-[10px] font-bold bg-red-600 text-white px-2 py-0.5 rounded">REWORK REQUIRED (PK02 6.7.4)</span> <span class="mono text-xs ml-2">#' + r.id + ' • ' + esc(zoneOf(r.zone).short) + '</span></div><span class="mono text-[11px] text-amber-800">Status Reverted: Pending Verification → In Progress</span></div><p class="text-xs mt-3"><b>PPP Admin Rectification Instruction (BR-04):</b> <i>"' + esc(r.rework) + '"</i></p><div class="text-right mt-3"><button class="btn btn-amber" onclick="ST.claimId=\'' + r.id + '\';go(\'claim\')">📷 Upload Rectified Completion Proof (UC-08)</button></div></div>').join('');
+  const list = active.map(r => '<div class="p-5 border-t border-slate-100 flex flex-wrap justify-between items-center gap-4"><div class="min-w-0"><div class="flex flex-wrap items-center gap-2"><span class="mono text-xs text-blue-600 font-semibold">#' + r.id + '</span>' + badge(r.status) + pBadge(r.priority) + '<span class="mono text-[11px] text-slate-500">Target Deadline: ' + fmtD(r.target) + '</span></div><div class="font-semibold text-sm mt-1">' + esc(r.category) + ' — ' + esc(zoneOf(r.zone).short) + '</div><div class="text-xs text-slate-500">Admin Dispatch Note: "' + esc(r.adminRemarks) + '"' + (r.pinned ? ' • Public Alert Pin Active' : '') + '</div></div>' +
+    (r.status === 'Assigned' ? '<button class="btn btn-blue" onclick="startWork(\'' + r.id + '\')">▶ Start Work → Set In Progress (UC-07)</button>' : r.status === 'In Progress' ? '<button class="btn btn-green" onclick="ST.claimId=\'' + r.id + '\';go(\'claim\')">✓ Submit Completion Claim & Photo (UC-08)</button>' : '<span class="mono text-[11px] text-purple-700">Awaiting PPP verification</span>') + '</div>').join('');
+  $('content').innerHTML = '<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">' + stat('NEWLY ASSIGNED', p2(c('Assigned')), 'Awaiting Start Work', 'text-blue-700') + stat('IN PROGRESS (ON-SITE)', p2(c('In Progress')), 'Includes ' + rework.length + ' PK02 Rework', 'text-amber-700') + stat('PENDING PPP VERIFICATION', p2(c('Pending Verification')), 'Claim & Photo Uploaded', 'text-purple-700') + stat('VERIFIED COMPLETED', p2(c('Completed')), 'Signed off by PPP Admin', 'text-emerald-700') + '</div>' + rw +
+    '<div class="card"><div class="p-5"><h3 class="font-bold">Active Work Orders Designated to ' + esc(S.name) + ' (FR-09)</h3><p class="text-xs text-slate-500">Click "Start Work" upon initiating site repair operations or "Submit Completion" once finished.</p></div>' + (list || '<div class="p-8 text-center text-sm text-slate-400 border-t">No active work orders assigned to you.</div>') + '</div>';
+}
+function startWork(id) {
+  const all = getReports(), r = all.find(x => x.id === id); if (!r || r.status !== 'Assigned' || r.contractorId !== S.id) return;
+  const t = nowISO(); r.history.push(H(t, 'Assigned', 'In Progress', 'Contractor', 'Work started on site.')); r.status = 'In Progress';
+  if (saveReports(all)) { toast('#' + id + ' set to In Progress. Status logged in audit trail.'); render(); }
+}
+function vClaim() {
+  ST.after = null;
+  const o = myOrders().filter(r => r.status === 'In Progress');
+  const r = o.find(x => x.id === ST.claimId) || o[0];
+  if (!r) { $('content').innerHTML = '<div class="card p-10 text-center text-sm text-slate-500 max-w-2xl">No In Progress work order to submit. Click <b>Start Work</b> on an assigned job first.<br><button class="btn btn-blue mt-4" onclick="go(\'orders\')">Go to Work Orders</button></div>'; return; }
+  ST.claimId = r.id;
+  $('content').innerHTML = '<div class="card p-6 max-w-4xl"><div class="flex flex-wrap justify-between gap-3"><div><span class="tag" style="background:#faf5ff;color:#7e22ce;border-color:#e9d5ff">UC-08 • FR-11 • Rule BR-04</span><h2 class="text-xl font-bold mt-2">Submit Post-Repair Completion Claim & Photographic Proof</h2><div class="text-xs text-slate-500">Work Order <b class="mono">#' + r.id + '</b> (' + esc(zoneOf(r.zone).short) + ')</div></div><span class="mono text-[11px] bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 rounded h-fit">Transition: In Progress → Pending Verification</span></div>' +
+    '<div class="bg-slate-900 text-white text-xs rounded-lg p-4 my-5">🔒 <b>SOP PK02 Clauses 6.7 & 6.8 Lock (Business Rule BR-04):</b> Contractors cannot transition a job directly to Completed. Uploading post-repair photographic evidence shifts status to <b class="text-amber-300">Pending Verification</b> for PPP Admin inspection.</div>' +
+    (r.rework ? '<div class="border border-amber-300 bg-amber-50 text-xs rounded-lg p-3 mb-4"><b>Rework instruction:</b> ' + esc(r.rework) + '</div>' : '') +
+    '<form id="claim-form" class="grid md:grid-cols-2 gap-6" novalidate><div><div class="mono text-[11px] text-slate-500 mb-2">REFERENCE: REPORTER "BEFORE" EVIDENCE</div><div class="border border-slate-200 rounded-xl p-3 bg-slate-50"><img src="' + r.photo + '" class="w-full rounded-lg"><p class="text-[11px] text-slate-600 mt-2"><b>PPP Admin Instruction:</b> ' + esc(r.adminRemarks || '—') + '</p></div></div>' +
+    '<div><div class="mono text-[11px] text-emerald-700 mb-2">MANDATORY: CONTRACTOR "AFTER" PROOF (JPEG/PNG ≤ 5 MB) *</div><label class="block border-2 border-dashed border-emerald-400 rounded-xl p-3 bg-emerald-50/30 cursor-pointer text-center"><input type="file" accept="image/jpeg,image/png" class="hidden" onchange="pickPhoto(this,\'after\',\'prevA\')"><div id="prevA" class="py-10"><div class="text-3xl">📷</div><div class="text-sm text-slate-600 mt-1">Click to attach after-repair photo</div></div></label></div>' +
+    '<div class="md:col-span-2"><label class="lbl">Contractor Completion Notes & Material Summary *</label><textarea id="c-notes" rows="3" class="inp" placeholder="e.g. Excavated base to 100mm, applied tack coat, laid AC14 hot-mix…"></textarea></div>' +
+    '<div id="c-err" class="hidden md:col-span-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5"></div>' +
+    '<div class="md:col-span-2 flex justify-end gap-2"><button type="button" class="btn btn-line" onclick="go(\'orders\')">Cancel</button><button type="submit" class="btn btn-green">☁ Submit Completion Claim → Set Pending Verification</button></div></form></div>';
+  $('claim-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const notes = $('c-notes').value.trim(), err = m => { $('c-err').textContent = m; $('c-err').classList.remove('hidden'); };
+    if (!ST.after) return err('Post-repair photographic evidence is mandatory.');
+    if (notes.length < 10) return err('Please enter completion notes (at least 10 characters).');
+    const all = getReports(), x = all.find(z => z.id === r.id), t = nowISO();
+    x.claim = { photo:ST.after.data, name:ST.after.name, notes, at:t };
+    x.history.push(H(t, 'In Progress', 'Pending Verification', 'Contractor', 'Completion claim submitted: ' + notes));
+    x.status = 'Pending Verification'; x.rework = '';
+    if (saveReports(all)) { toast('Claim submitted. #' + r.id + ' is now Pending Verification.'); ST.claimId = null; go('orders'); }
+  });
+}
+
+/* ================= ADMIN: TRIAGE ================= */
+function vTriage() {
+  const q = getReports().filter(r => r.status === 'Reported').sort((a, b) => a.created.localeCompare(b.created));
+  const sel = q.find(r => r.id === ST.selTriage) || q[0]; ST.selTriage = sel ? sel.id : null;
+  const left = '<div class="card p-4"><div class="flex justify-between mb-3"><span class="mono text-[11px] font-semibold">INCOMING QUEUE (`REPORTED`)</span><span class="mono text-[10px] bg-blue-50 text-blue-700 px-2 py-0.5 rounded">' + q.length + ' Pending</span></div><div class="space-y-3">' +
+    (q.map(r => '<button onclick="ST.selTriage=\'' + r.id + '\';render()" class="w-full text-left border rounded-lg p-3 ' + (sel && sel.id === r.id ? 'border-blue-500 bg-blue-50/40' : 'border-slate-200') + '"><div class="flex justify-between"><span class="mono text-[10px] text-blue-600 font-semibold">#' + r.id + '</span>' + (r.duplicate ? '<span class="mono text-[9px] bg-amber-50 border border-amber-300 text-amber-800 px-1.5 rounded">! DUPLICATE ZONE</span>' : '<span class="mono text-[9px] text-slate-400">Reported</span>') + '</div><div class="text-xs font-bold mt-1">' + esc(r.category) + '</div><div class="text-[11px] text-slate-500">' + esc(zoneOf(r.zone).short) + '</div><div class="mono text-[10px] text-slate-400">By: ' + esc(r.reporterName) + ' (' + r.reporterId + ')</div></button>').join('') || '<div class="text-sm text-slate-400 p-4 text-center">Queue is empty 🎉</div>') + '</div></div>';
+  if (!sel) { $('content').innerHTML = '<div class="grid lg:grid-cols-[300px_1fr] gap-5">' + left + '<div class="card p-10 text-center text-slate-400 text-sm">No reports awaiting review.</div></div>'; return; }
+  const cons = getUsers().filter(u => u.role === 'contractor' && u.active);
+  const open = id => getReports().filter(r => r.contractorId === id && isOpen(r)).length;
+  const z = zoneOf(sel.zone); ST.pin = { lat:z.ll[0], lng:z.ll[1] };
+  const d = new Date(); d.setDate(d.getDate() + 7); const defDate = d.getFullYear() + '-' + p2(d.getMonth()+1) + '-' + p2(d.getDate());
+  $('content').innerHTML = '<div class="grid xl:grid-cols-[300px_1fr_1fr] gap-5">' + left +
+    '<div class="card p-5"><span class="tag">UC-04 • FR-05 & FR-06 • PK02 Clause 6.2</span><h3 class="font-bold mt-2 mb-3">Inspect #' + sel.id + ' & Appoint Contractor</h3><img src="' + sel.photo + '" class="w-full rounded-lg border mb-2"><p class="text-xs text-slate-600 mb-1"><b>Reporter note:</b> ' + esc(sel.desc) + '</p><div class="mono text-[10px] text-slate-400 mb-3">Submitted ' + fmtT(sel.created) + '</div>' +
+    '<label class="lbl">1. Appoint Active Certified Contractor (PK02 Clause 6.2) *</label><select id="t-con" class="inp mb-3">' + cons.map(c => '<option value="' + c.id + '">' + esc(c.name) + ' (Active • ' + open(c.id) + ' Open Jobs)</option>').join('') + '</select>' +
+    '<div class="grid grid-cols-2 gap-3 mb-3"><div><label class="lbl">2. Set Repair Priority *</label><select id="t-pri" class="inp mono">' + PRIO.slice().reverse().map(p => '<option value="' + p + '">' + p.toUpperCase() + '</option>').join('') + '</select></div><div><label class="lbl">3. Expected Target Date *</label><input id="t-date" type="date" class="inp" value="' + defDate + '"></div></div>' +
+    '<label class="lbl">Admin Verification / Rejection Remarks (admin_remarks)</label><input id="t-rem" class="inp mb-3" placeholder="e.g. Verified severe road depression. Immediate lane cone & contractor dispatch.">' +
+    '<div id="t-err" class="hidden text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3"></div><div class="flex gap-2"><button class="btn btn-red" onclick="rejectReport()">Reject Report (Flow A1)</button><button class="btn btn-blue flex-1" onclick="assignReport()">Assign Contractor & Publish Map Alert Pin →</button></div></div>' +
+    '<div class="card p-5"><span class="tag" style="background:#fffbeb;color:#b45309;border-color:#fde68a">UC-05 • FR-07 • Rule BR-05</span><h3 class="font-bold mt-2">Pin Confirmed Hazard to Public Map</h3><p class="text-xs text-slate-500 mb-3">Click on the campus map to adjust the exact pin location and set a public warning caption.</p><div id="lmap" style="height:240px" class="rounded-lg overflow-hidden border"></div>' +
+    '<div class="grid grid-cols-2 gap-3 my-3"><div class="bg-slate-50 border rounded-lg p-2"><div class="mono text-[9px] text-slate-400">LATITUDE</div><div id="t-lat" class="mono text-sm">' + z.ll[0].toFixed(4) + '</div></div><div class="bg-slate-50 border rounded-lg p-2"><div class="mono text-[9px] text-slate-400">LONGITUDE</div><div id="t-lng" class="mono text-sm">' + z.ll[1].toFixed(4) + '</div></div></div>' +
+    '<label class="lbl">Public Warning Caption (`caption` — Mandatory per UC-05) *</label><input id="t-cap" class="inp" placeholder="e.g. Road Subsidence - Left Lane Closed" value="' + esc(sel.category) + ' - Slow Down"><div class="mono text-[10px] text-slate-500 bg-slate-50 border rounded-lg p-3 mt-3">Pin Flag: is_pinned = 1 while Assigned/In Progress. Auto-deactivates (is_pinned = 0) when Completed.</div></div></div>';
+  const m = mountMap('lmap', z.ll, 17); if (!m) return;
+  let mk = L.marker(z.ll).addTo(m).bindPopup('<b>New Public Alert Pin</b><br>Click anywhere on map to relocate.').openPopup();
+  m.on('click', e => { mk.setLatLng(e.latlng); ST.pin = { lat:e.latlng.lat, lng:e.latlng.lng }; $('t-lat').textContent = e.latlng.lat.toFixed(4); $('t-lng').textContent = e.latlng.lng.toFixed(4); });
+}
+function tErr(m) { $('t-err').textContent = m; $('t-err').classList.remove('hidden'); }
+function rejectReport() {
+  const rem = $('t-rem').value.trim(); if (!rem) return tErr('Rejection requires mandatory remarks (e.g. duplicate / invalid evidence).');
+  const all = getReports(), r = all.find(x => x.id === ST.selTriage), t = nowISO();
+  r.history.push(H(t, 'Reported', 'Rejected', 'PPP Admin', rem)); r.status = 'Rejected'; r.adminRemarks = rem;
+  if (saveReports(all)) { toast('#' + r.id + ' rejected. Record preserved (soft-delete BR-06).'); ST.selTriage = null; render(); }
+}
+function assignReport() {
+  const cap = $('t-cap').value.trim(), date = $('t-date').value, con = $('t-con').value, pri = $('t-pri').value, rem = $('t-rem').value.trim();
+  if (!con) return tErr('Please appoint an active contractor.');
+  if (!date) return tErr('Please set an expected target date.');
+  if (!cap) return tErr('A public warning caption is mandatory to publish the map pin.');
+  const all = getReports(), r = all.find(x => x.id === ST.selTriage), t = nowISO(), cn = (userById(con) || {}).name;
+  Object.assign(r, { status:'Assigned', contractorId:con, priority:pri, target:date, adminRemarks:rem || 'Verified and assigned.', pinned:1, lat:ST.pin.lat, lng:ST.pin.lng, caption:cap });
+  r.history.push(H(t, 'Reported', 'Assigned', 'PPP Admin', "Assigned to " + cn + "; pinned '" + cap + "' to map."));
+  if (saveReports(all)) { toast('#' + r.id + ' assigned & pinned to the public map.'); ST.selTriage = null; render(); }
+}
+
+/* ================= ADMIN: VERIFY ================= */
+function vVerify() {
+  const q = getReports().filter(r => r.status === 'Pending Verification');
+  const r = q.find(x => x.id === ST.selVerify) || q[0]; ST.selVerify = r ? r.id : null;
+  if (!r) { $('content').innerHTML = '<div class="card p-10 text-center text-sm text-slate-400 max-w-2xl">No completion claims awaiting verification.</div>'; return; }
+  const tabs = q.length > 1 ? '<div class="flex gap-2 mb-4">' + q.map(x => '<button class="btn ' + (x.id === r.id ? 'btn-blue' : 'btn-line') + '" onclick="ST.selVerify=\'' + x.id + '\';render()">#' + x.id + '</button>').join('') + '</div>' : '';
+  $('content').innerHTML = tabs + '<div class="card p-6 max-w-5xl"><div class="flex flex-wrap justify-between gap-3"><div><span class="tag" style="background:#faf5ff;color:#7e22ce;border-color:#e9d5ff">UC-09 • FR-12 & FR-13 • SOP PK02 Clauses 6.7 & 6.8</span><h2 class="text-xl font-bold mt-2">Post-Repair Work Inspection & Verification Queue</h2><div class="text-xs text-slate-500">Reviewing Hazard Report <b class="mono">#' + r.id + '</b> (' + esc(zoneOf(r.zone).short) + ' — ' + esc(r.category) + ')</div></div><span class="mono text-[11px] bg-purple-50 border border-purple-200 text-purple-800 px-3 py-2 rounded h-fit">Current State: Pending Verification</span></div><hr class="my-5">' +
+    '<div class="grid md:grid-cols-2 gap-5"><div class="border border-slate-200 rounded-xl p-4"><div class="flex justify-between mono text-[11px] text-slate-500 mb-2"><span>1. BEFORE: REPORTER HAZARD PHOTO</span><span>' + fmtD(r.created) + '</span></div><img src="' + r.photo + '" class="w-full rounded-lg"><p class="text-xs mt-2"><b>Reporter Note:</b> ' + esc(r.desc) + '</p></div>' +
+    '<div class="border border-emerald-300 bg-emerald-50/30 rounded-xl p-4"><div class="flex justify-between mono text-[11px] text-slate-500 mb-2"><span>2. AFTER: CONTRACTOR COMPLETION PROOF</span><span>' + fmtD(r.claim.at) + '</span></div><img src="' + r.claim.photo + '" class="w-full rounded-lg"><p class="text-xs mt-2"><b>Contractor Claim Note:</b> ' + esc(r.claim.notes) + '</p></div></div>' +
+    '<label class="lbl mt-5">PPP Officer Inspection Remarks / Rectification Instructions (`review_remarks`) *</label><input id="v-rem" class="inp" placeholder="e.g. On-site inspection passed per SOP PK02 Clause 6.8. Asphalt compaction and road markings meet UTeM standard.">' +
+    '<div id="v-err" class="hidden text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mt-3"></div><div class="flex flex-wrap justify-end gap-2 mt-4"><button class="btn btn-amber" style="background:#fffbeb;color:#92400e;border:1px solid #fcd34d" onclick="verify(false)">↻ Reject as Defective ("Tidak Sempurna" PK02 6.7.4) → Revert to In Progress</button><button class="btn btn-green" onclick="verify(true)">✓ Approve Repair → Mark Completed & Auto-Unpin Map Alert (BR-05)</button></div></div>';
+}
+function verify(ok) {
+  const rem = $('v-rem').value.trim();
+  if (!rem) { $('v-err').textContent = 'Inspection remarks are mandatory.'; $('v-err').classList.remove('hidden'); return; }
+  const all = getReports(), r = all.find(x => x.id === ST.selVerify), t = nowISO();
+  if (ok) { r.history.push(H(t, 'Pending Verification', 'Completed', 'PPP Admin', rem)); r.status = 'Completed'; r.pinned = 0; r.adminRemarks = rem; }
+  else { r.history.push(H(t, 'Pending Verification', 'In Progress', 'PPP Admin', 'Defective — rework required: ' + rem)); r.status = 'In Progress'; r.rework = rem; }
+  if (saveReports(all)) { toast(ok ? '#' + r.id + ' marked Completed; map pin deactivated.' : '#' + r.id + ' returned to contractor for rework.'); ST.selVerify = null; render(); }
+}
+
+/* ================= ADMIN: ANALYTICS ================= */
+function vAnalytics() {
+  const f = ST.flt, all = getReports();
+  const rs = all.filter(r => (!f.status || r.status === f.status) && (!f.cat || r.category === f.cat) && (!f.zone || r.zone === f.zone));
+  const unres = rs.filter(isOpen), pins = rs.filter(r => r.pinned).length;
+  const done = rs.filter(r => r.status === 'Completed').map(r => (new Date(r.history.filter(h => h.to === 'Completed').pop().at) - new Date(r.created)) / 86400000);
+  const avg = done.length ? (done.reduce((a, b) => a + b, 0) / done.length).toFixed(1) + 'd' : '—';
+  const cnt = (list, s) => list.filter(r => r.status === s).length;
+  const cons = getUsers().filter(u => u.role === 'contractor');
+  const wl = cons.map(c => { const l = rs.filter(r => r.contractorId === c.id), a = cnt(l, 'Assigned'), ip = cnt(l, 'In Progress'), pv = cnt(l, 'Pending Verification'), cm = cnt(l, 'Completed'); return { c, n:l.length, a, ip, pv, cm }; }).filter(x => x.n);
+  const bar = x => { const seg = (v, col) => v ? '<div style="width:' + (v / x.n * 100) + '%;background:' + col + '"></div>' : ''; return '<div class="flex h-3 rounded overflow-hidden bg-slate-100">' + seg(x.a, '#2563eb') + seg(x.ip, '#f59e0b') + seg(x.pv, '#a855f7') + seg(x.cm, '#10b981') + '</div>'; };
+  const zrows = ZONES.map(z => { const l = rs.filter(r => r.zone === z.name); return '<tr class="border-t border-slate-100"><td class="p-2 text-xs font-semibold">' + esc(z.short) + '</td><td class="p-2 mono text-xs text-amber-600 text-right">' + p2(l.filter(isOpen).length) + '</td><td class="p-2 mono text-xs text-emerald-600 text-right">' + p2(cnt(l, 'Completed')) + '</td><td class="p-2 mono text-xs text-slate-400 text-right">' + p2(cnt(l, 'Rejected')) + '</td></tr>'; }).join('');
+  const opt = (arr, cur, label) => '<option value="">' + label + '</option>' + arr.map(a => '<option value="' + esc(a) + '"' + (a === cur ? ' selected' : '') + '>' + esc(a) + '</option>').join('');
+  $('content').innerHTML = '<div class="card p-4 mb-5 grid md:grid-cols-4 gap-3 items-end"><div><label class="lbl mono">FILTER BY STATUS (FR-14)</label><select id="a-st" class="inp">' + opt(STEPS.concat(['Rejected']), f.status, 'All Lifecycle Statuses (' + all.length + ')') + '</select></div><div><label class="lbl mono">HAZARD CATEGORY</label><select id="a-cat" class="inp">' + opt(CATS, f.cat, 'All Categories') + '</select></div><div><label class="lbl mono">CAMPUS LOCATION ZONE</label><select id="a-zone" class="inp">' + opt(ZONES.map(z => z.name), f.zone, 'All UTeM Campus Zones') + '</select></div><button class="btn btn-blue" onclick="ST.flt={status:$(\'a-st\').value,cat:$(\'a-cat\').value,zone:$(\'a-zone\').value};render()">▼ Apply Filters</button></div>' +
+    '<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">' + stat('UNRESOLVED HAZARDS', p2(unres.length), cnt(unres, 'Reported') + ' Reported • ' + cnt(unres, 'Assigned') + ' Assigned • ' + cnt(unres, 'In Progress') + ' In Progress', 'text-slate-500') + stat('ACTIVE PUBLIC MAP ALERTS', p2(pins), 'Pinned on Campus Map (is_pinned=1)', 'text-red-700') + stat('AVG TURNAROUND SPEED', avg, 'Reported → Completed Sign-off', 'text-blue-700') + stat('TOTAL LOGGED RECORDS', p2(rs.length), 'Includes ' + cnt(rs, 'Rejected') + ' Rejected (BR-06 Kept)') + '</div>' +
+    '<div class="grid lg:grid-cols-[3fr_2fr] gap-5"><div class="card p-5"><h3 class="font-bold">Contractor Workload Distribution (FR-15)</h3><p class="text-xs text-slate-500 mb-1">Active vs. Completed work orders across appointed repair vendors</p><div class="mono text-[10px] text-slate-500 mb-4"><span style="color:#2563eb">■</span> Assigned <span style="color:#f59e0b">■</span> In Progress <span style="color:#a855f7">■</span> Pending <span style="color:#10b981">■</span> Completed</div>' +
+    (wl.map((x, i) => '<div class="mb-4"><div class="flex justify-between text-xs mb-1"><b>' + (i+1) + '. ' + esc(x.c.name) + '</b><span class="mono text-[10px] text-slate-500">' + x.n + ' Total (' + x.a + ' Assigned • ' + x.ip + ' In Progress • ' + x.pv + ' Pending • ' + x.cm + ' Completed)</span></div>' + bar(x) + '</div>').join('') || '<div class="text-sm text-slate-400">No contractor records match the filters.</div>') + '</div>' +
+    '<div class="card p-5"><h3 class="font-bold mb-3">Campus Zone & Status Aggregate</h3><table class="w-full"><thead><tr class="mono text-[10px] text-slate-400"><th class="p-2 text-left">CAMPUS ZONE</th><th class="p-2 text-right">ACTIVE</th><th class="p-2 text-right">COMPLETED</th><th class="p-2 text-right">REJECTED</th></tr></thead><tbody>' + zrows + '</tbody></table></div></div>';
+}
+
+/* ================= ADMIN: USERS ================= */
+function vUsers() {
+  const us = getUsers().sort((a, b) => ({ reporter:0, contractor:1, admin:2 }[a.role] - { reporter:0, contractor:1, admin:2 }[b.role]));
+  const rc = { reporter:'bg-blue-50 text-blue-700', contractor:'bg-amber-50 text-amber-800', admin:'bg-indigo-50 text-indigo-700' };
+  const rows = us.map(u => '<tr class="border-t border-slate-100 ' + (u.active ? '' : 'opacity-60 bg-slate-50') + '"><td class="p-3 mono text-xs font-semibold">' + esc(u.id) + '</td><td class="p-3 text-xs font-semibold">' + esc(u.name) + '</td><td class="p-3 mono text-xs text-slate-600">' + esc(u.email) + '</td><td class="p-3"><span class="mono text-[10px] px-2 py-0.5 rounded ' + rc[u.role] + '">' + u.role[0].toUpperCase() + u.role.slice(1) + '</span></td><td class="p-3"><span class="mono text-[10px] px-2 py-0.5 rounded ' + (u.active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200') + '">' + (u.active ? 'ACTIVE (1)' : 'DEACTIVATED (0)') + '</span></td><td class="p-3 text-right whitespace-nowrap">' +
+    (u.id === S.id ? '<span class="mono text-[10px] text-slate-400">(you)</span>' : u.active ? '<button class="btn btn-line !py-1 !text-[11px]" onclick="editUser(\'' + u.id + '\')">Edit</button> <button class="btn btn-line !py-1 !text-[11px]" onclick="toggleUser(\'' + u.id + '\')">Deactivate</button>' : '<button class="btn btn-line !py-1 !text-[11px]" onclick="toggleUser(\'' + u.id + '\')">Reactivate</button>') + '</td></tr>').join('');
+  $('content').innerHTML = '<div class="card overflow-x-auto"><div class="p-5 flex flex-wrap justify-between gap-3"><div><span class="tag">UC-11 • FR-02 • Rule BR-06 Soft-Deactivation</span><h3 class="font-bold mt-2">Registered System Users & Certified Contractor Vendors</h3><p class="text-xs text-slate-500">Deactivated accounts (`is_active = 0`) cannot log in or receive new assignments, while preserving historical audit integrity.</p></div><button class="btn btn-blue h-fit" onclick="addUser()">+ Register Contractor / User</button></div><table class="w-full text-left"><thead><tr class="mono text-[10px] text-slate-400 bg-slate-50"><th class="p-3">USER ID / MATRIC</th><th class="p-3">FULL NAME / VENDOR COMPANY</th><th class="p-3">INSTITUTIONAL / VENDOR EMAIL</th><th class="p-3">RBAC ROLE</th><th class="p-3">STATUS (`IS_ACTIVE`)</th><th class="p-3 text-right">ACTION (NO HARD DELETE)</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
+function toggleUser(id) { const u = getUsers(), x = u.find(z => z.id === id); x.active = x.active ? 0 : 1; if (jset(KEY_USERS, u)) { toast(x.name + (x.active ? ' reactivated.' : ' deactivated (soft-delete).')); render(); } }
+const userForm = (u, isNew) => '<h3 class="font-bold text-lg mb-4">' + (isNew ? 'Register Contractor / User' : 'Edit Account') + '</h3><div class="space-y-3">' +
+  (isNew ? '<div><label class="lbl">Role *</label><select id="u-role" class="inp"><option value="contractor">Contractor (Repair Vendor)</option><option value="reporter">Reporter (Student / Staff)</option></select></div><div><label class="lbl">User ID / Matric / Vendor ID *</label><input id="u-id" class="inp mono" placeholder="CON-UTEM-05"></div>' : '') +
+  '<div><label class="lbl">Full Name / Vendor Company *</label><input id="u-name" class="inp" value="' + esc(u.name || '') + '"></div><div><label class="lbl">Email *</label><input id="u-email" type="email" class="inp" value="' + esc(u.email || '') + '"></div><div><label class="lbl">Contact Number</label><input id="u-phone" class="inp" value="' + esc(u.phone || '') + '"></div>' +
+  (isNew ? '<div><label class="lbl">Temporary Password (≥ 8 chars) *</label><input id="u-pw" type="text" class="inp" value="vendor12345"></div>' : '') +
+  '<div id="u-err" class="hidden text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></div></div><div class="flex justify-end gap-2 mt-5"><button class="btn btn-line" onclick="closeModal()">Cancel</button><button class="btn btn-blue" onclick="' + (isNew ? 'saveUser()' : 'saveEdit(\'' + u.id + '\')') + '">Save</button></div>';
+function addUser() { openModal(userForm({}, true)); }
+function editUser(id) { openModal(userForm(userById(id), false)); }
+function uErr(m) { $('u-err').textContent = m; $('u-err').classList.remove('hidden'); }
+function saveUser() {
+  const v = id => $(id).value.trim(), id = v('u-id'), name = v('u-name'), email = v('u-email').toLowerCase(), pw = $('u-pw').value;
+  if (!id || !name || !email || !pw) return uErr('All fields marked * are required.');
+  if (!/^\S+@\S+\.\S+$/.test(email)) return uErr('Please enter a valid email.');
+  if (pw.length < 8) return uErr('Password must be at least 8 characters.');
+  const u = getUsers();
+  if (u.some(x => x.id.toLowerCase() === id.toLowerCase())) return uErr('This User ID already exists.');
+  if (u.some(x => x.email.toLowerCase() === email)) return uErr('This email is already registered.');
+  u.push({ id, name, email, phone:v('u-phone'), role:$('u-role').value, password:pw, active:1 });
+  if (jset(KEY_USERS, u)) { closeModal(); toast('Account created.'); render(); }
+}
+function saveEdit(id) {
+  const name = $('u-name').value.trim(), email = $('u-email').value.trim().toLowerCase();
+  if (!name || !email) return uErr('Name and email are required.');
+  if (!/^\S+@\S+\.\S+$/.test(email)) return uErr('Please enter a valid email.');
+  const u = getUsers(); if (u.some(x => x.id !== id && x.email.toLowerCase() === email)) return uErr('This email is already registered.');
+  const x = u.find(z => z.id === id); x.name = name; x.email = email; x.phone = $('u-phone').value.trim();
+  if (jset(KEY_USERS, u)) { closeModal(); toast('Account updated.'); render(); }
+}
+
+/* ================= INIT ================= */
+if (S) {
+  renderShell(); render();
+  const touch = () => { S.last = Date.now(); try { sessionStorage.setItem(KEY_SESSION, JSON.stringify(S)); } catch (_) {} };
+  ['click', 'keydown'].forEach(ev => document.addEventListener(ev, touch));
+  setInterval(() => { if (Date.now() - S.last > IDLE_MS) signOut(true); }, 5000);
+}
+</script>
+</body>
+>>>>>>> bcf5142caf8204c3e63a237ab11a5306c71f3106
 </html>
