@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UTeM PPF - Road Hazard Portal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        .tab-active { background:#fff; color:#0f172a; box-shadow:0 1px 3px rgba(0,0,0,.12); }
+        .role-active { border-color:#2563eb; background:#eff6ff; }
+        .shake { animation: shake .35s; }
+        @keyframes shake { 20%,60%{transform:translateX(-6px)} 40%,80%{transform:translateX(6px)} }
+    </style>
+</head>
+<body class="bg-slate-950 overflow-hidden">
+
+    <div class="relative flex min-h-screen w-full">
+
+        <!-- BAHAGIAN KIRI (Landing Page dengan IFRAME 360° VR UTeM) -->
+        <div id="blue-panel" class="w-full flex flex-col justify-between p-8 md:p-16 text-white transition-all duration-700 ease-in-out relative overflow-hidden">
+
+            <iframe src="https://360vr.my/utem/"
+                    class="absolute top-0 left-0 w-full h-full z-0 pointer-events-none transform scale-[1.5] -translate-x-10"
+                    frameborder="0" allowfullscreen></iframe>
+
+            <div class="absolute top-0 left-0 w-full h-full bg-gradient-to-r from-slate-950/95 via-slate-900/80 to-transparent z-10 pointer-events-none"></div>
+
+            <div class="relative z-20 flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center font-bold text-xl shadow-lg shadow-blue-600/30">U</div>
+                    <div>
+                        <div class="mono text-[10px] tracking-widest text-blue-300">UNIVERSITI TEKNIKAL MALAYSIA MELAKA</div>
+                        <span class="font-semibold text-lg tracking-wide">PPF UTeM</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2.5 bg-slate-900/80 backdrop-blur-md py-2 px-4 rounded-full border border-slate-700/50 text-xs text-slate-300 font-medium">
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
+                    </span>
+                    Live 360° UTeM Campus Telemetry
+                </div>
+            </div>
+
+            <div class="max-w-2xl mt-12 md:mt-0 relative z-20">
+                <h1 class="text-4xl md:text-5xl lg:text-6xl font-bold leading-tight mb-6 drop-shadow-md">
+                    Centralized Campus <br>
+                    <span class="text-blue-400">Road Hazard</span> & <br>
+                    Maintenance Portal
+                </h1>
+                <p class="text-slate-300 text-lg mb-10 max-w-md drop-shadow-sm">
+                    Digitalizing campus road safety, contractor dispatch, and verification with real-time tracking.
+                </p>
+
+                <div class="flex flex-wrap gap-3">
+                    <button onclick="openLogin('login')" class="group flex items-center gap-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3.5 px-8 rounded-lg transition-all duration-300 shadow-lg hover:shadow-blue-500/40">
+                        Sign In to Portal
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 group-hover:translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                        </svg>
+                    </button>
+                    <button onclick="openLogin('register')" class="bg-white/10 hover:bg-white/20 backdrop-blur border border-white/20 text-white font-semibold py-3.5 px-6 rounded-lg transition-all duration-300">
+                        Register Reporter Account
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-slate-900/90 backdrop-blur-md p-6 rounded-xl border border-slate-800 max-w-md mt-12 md:mt-0 relative z-20">
+                <div class="flex items-center justify-between mb-4">
+                    <span class="text-sm text-slate-400 font-medium">SYSTEM STATUS</span>
+                    <span class="text-xs bg-emerald-500/20 text-emerald-400 px-2 py-1 rounded-full font-semibold">ONLINE</span>
+                </div>
+                <div class="flex gap-8">
+                    <div>
+                        <div class="text-2xl font-bold">3</div>
+                        <div class="text-xs text-slate-400 mt-1">Active Roles</div>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-bold">100%</div>
+                        <div class="text-xs text-slate-400 mt-1">Audit Lock</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BAHAGIAN KANAN (Panel Login / Register) -->
+        <div id="white-panel" class="absolute top-0 right-0 h-full w-full md:w-[45%] lg:w-[38%] bg-white shadow-2xl transform translate-x-full transition-transform duration-700 ease-in-out z-50 overflow-y-auto">
+            <div class="min-h-full flex items-center justify-center p-8 relative">
+
+                <button onclick="closeLogin()" class="absolute top-8 left-8 text-gray-400 hover:text-gray-800 flex items-center gap-2 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                    </svg>
+                    <span class="font-medium text-sm">Back</span>
+                </button>
+
+                <div class="w-full max-w-sm mt-16 md:mt-10 pb-6">
+
+                    <!-- Tab -->
+                    <div class="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg mb-6 text-xs font-semibold text-slate-500">
+                        <button id="tab-login" onclick="switchTab('login')" class="py-2 rounded-md transition">1. Sign In (UC-01)</button>
+                        <button id="tab-register" onclick="switchTab('register')" class="py-2 rounded-md transition">2. Reporter Registration</button>
+                    </div>
+
+                    <!-- ============ LOGIN ============ -->
+                    <section id="view-login">
+                        <h2 class="text-3xl font-bold text-gray-900 mb-2">Welcome back</h2>
+                        <p class="text-gray-500 mb-6 text-sm">Sign in with your institutional or vendor credentials. Your session automatically routes to your assigned role dashboard.</p>
+
+                        <p class="mono text-[10px] tracking-wider text-gray-400 mb-2">SELECT ROLE PRESET TO PREVIEW CREDENTIALS:</p>
+                        <div class="grid grid-cols-3 gap-2 mb-6">
+                            <button type="button" data-role="reporter" onclick="pickRole('reporter')" class="role-btn text-left px-3 py-2 rounded-lg border border-slate-200 hover:border-blue-300 transition">
+                                <div class="text-[12px] font-semibold text-blue-700">Reporter</div>
+                                <div class="mono text-[9px] text-gray-400">Student / Staff</div>
+                            </button>
+                            <button type="button" data-role="admin" onclick="pickRole('admin')" class="role-btn text-left px-3 py-2 rounded-lg border border-slate-200 hover:border-blue-300 transition">
+                                <div class="text-[12px] font-semibold text-slate-700">PPP Admin</div>
+                                <div class="mono text-[9px] text-gray-400">Maintenance PIC</div>
+                            </button>
+                            <button type="button" data-role="contractor" onclick="pickRole('contractor')" class="role-btn text-left px-3 py-2 rounded-lg border border-slate-200 hover:border-blue-300 transition">
+                                <div class="text-[12px] font-semibold text-amber-700">Contractor</div>
+                                <div class="mono text-[9px] text-gray-400">Repair Vendor</div>
+                            </button>
+                        </div>
+
+                        <form id="login-form" class="space-y-5" novalidate>
+                            <div>
+                                <label for="email" class="block text-sm font-medium text-gray-700 mb-1">Institutional / Vendor Email Address <span class="text-red-500">*</span></label>
+                                <input type="email" id="email" required autocomplete="username"
+                                    class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm"
+                                    placeholder="e.g. d032510226@student.utem.edu.my">
+                                <p id="role-hint" class="mono text-[10px] text-gray-400 mt-1 min-h-[14px]"></p>
+                            </div>
+
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <label for="password" class="block text-sm font-medium text-gray-700">Password <span class="text-red-500">*</span></label>
+                                    <button type="button" onclick="openForgot()" class="text-xs font-medium text-blue-600 hover:text-blue-500">Forgot password?</button>
+                                </div>
+                                <div class="relative">
+                                    <input type="password" id="password" required minlength="8" autocomplete="current-password"
+                                        class="w-full px-4 py-2.5 pr-16 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm"
+                                        placeholder="••••••••">
+                                    <button type="button" onclick="togglePw('password', this)" class="mono absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 hover:text-gray-700 bg-slate-100 px-2 py-0.5 rounded">SHOW</button>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center mt-2">
+                                <input id="remember-me" type="checkbox" checked
+                                    class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded cursor-pointer">
+                                <label for="remember-me" class="ml-2 block text-sm text-gray-600 cursor-pointer">
+                                    Keep session active (30-min idle limit)
+                                </label>
+                            </div>
+
+                            <div id="login-error" class="hidden text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5"></div>
+
+                            <button type="submit" id="login-btn"
+                                class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 px-4 rounded-lg transition-colors duration-200 flex justify-center items-center gap-2 mt-2 shadow-lg">
+                                Sign In to Role Workspace &rarr;
+                            </button>
+                        </form>
+
+                        <div class="mt-6 text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-4 leading-relaxed">
+                            <b class="text-slate-700">Authenticated Access Only.</b> Guest submissions are out of scope. Campus students, staff and visitors must log in or register a Reporter account to lodge road hazard reports.
+                        </div>
+
+                        <div class="mt-6 text-center text-sm text-gray-600">
+                            Don't have a Reporter account? <br>
+                            <button type="button" onclick="switchTab('register')" class="font-semibold text-blue-600 hover:text-blue-500 transition-colors">Register here</button>
+                        </div>
+                    </section>
+
+                    <!-- ============ REGISTER ============ -->
+                    <section id="view-register" class="hidden">
+                        <span class="mono text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded">Reporter Onboarding • NFR-01</span>
+                        <h2 class="text-3xl font-bold text-gray-900 mt-3 mb-2">Create Reporter Account</h2>
+                        <p class="text-gray-500 mb-6 text-sm">Register with your UTeM Student/Staff ID or visitor details to submit campus road hazards and view live alert maps.</p>
+
+                        <form id="register-form" class="space-y-4" novalidate>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-700 mb-1">Full Name (As per Matric / Staff Card) <span class="text-red-500">*</span></label>
+                                <input id="reg-name" type="text" required placeholder="MUHAMMAD AMEER AMSYAR BIN HAMDAN"
+                                    class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm uppercase placeholder:normal-case">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-medium text-gray-700 mb-1">Matric / Staff No. <span class="text-red-500">*</span></label>
+                                    <input id="reg-matric" type="text" required placeholder="D032510545"
+                                        class="mono w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm uppercase placeholder:normal-case">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-gray-700 mb-1">Contact Number <span class="text-red-500">*</span></label>
+                                    <input id="reg-phone" type="tel" required placeholder="012-6548921"
+                                        class="mono w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-700 mb-1">Institutional Email Address (unique) <span class="text-red-500">*</span></label>
+                                <input id="reg-email" type="email" required placeholder="d032510545@student.utem.edu.my"
+                                    class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-medium text-gray-700 mb-1">Password (≥ 8 chars) <span class="text-red-500">*</span></label>
+                                    <input id="reg-pw" type="password" required minlength="8" placeholder="••••••••"
+                                        class="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-gray-700 mb-1">Confirm Password <span class="text-red-500">*</span></label>
+                                    <input id="reg-pw2" type="password" required placeholder="••••••••"
+                                        class="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                                </div>
+                            </div>
+
+                            <div id="pw-strength" class="mono text-[11px] rounded-lg border px-3 py-2 bg-slate-50 border-slate-200 text-slate-500 flex justify-between">
+                                <span id="pw-strength-text">Strength: enter a password (min 8 chars)</span>
+                                <span id="pw-strength-flag" class="font-semibold"></span>
+                            </div>
+
+                            <div id="reg-error" class="hidden text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-2.5"></div>
+                            <div id="reg-ok" class="hidden text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5"></div>
+
+                            <div class="flex gap-3 pt-1">
+                                <button type="button" onclick="switchTab('login')" class="px-4 py-3 text-sm font-medium border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap">&larr; Back to Login</button>
+                                <button type="submit" id="reg-btn" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 rounded-lg shadow-lg text-sm">Register Reporter Account &rarr;</button>
+                            </div>
+                        </form>
+                    </section>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL: Forgot Password -->
+        <div id="forgot-modal" class="hidden fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-sm items-center justify-center p-4">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm p-6">
+                <h3 class="text-lg font-bold text-gray-900 mb-1">Reset your password</h3>
+                <p class="text-sm text-gray-500 mb-4">Enter your registered email. A reset request will be sent to PPP Admin.</p>
+                <input id="forgot-email" type="email" placeholder="your email"
+                    class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm mb-3">
+                <div id="forgot-msg" class="hidden text-sm rounded-lg px-3 py-2 mb-3"></div>
+                <div class="flex justify-end gap-2">
+                    <button onclick="closeForgot()" class="px-4 py-2 text-sm border border-slate-300 rounded-lg hover:bg-slate-50">Close</button>
+                    <button onclick="submitForgot()" class="px-4 py-2 text-sm bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-semibold">Send Request</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    const SEED = [
+        { id:'D032510226', name:'Muhammad Ammar Hariz Bin Yazid Hamdi', email:'d032510226@student.utem.edu.my', phone:'012-3456789', role:'reporter',   password:'password123', active:1 },
+        { id:'PPP-PIC-01', name:'Ir. Ts. Hjh Azlianor / PPP PIC',        email:'ppp.admin@utem.edu.my',          phone:'06-2702000',  role:'admin',      password:'admin12345',  active:1 },
+        { id:'CON-UTEM-01',name:'Syarikat Pembinaan Jalan Melaka Sdn. Bhd.', email:'dispatch@spjmelaka.com.my',  phone:'06-2882211',  role:'contractor', password:'vendor12345', active:1 }
+    ];
+    const KEY_USERS = 'utem_users', KEY_SESSION = 'utem_session';
+
+    function getUsers() {
+        try {
+            let u = JSON.parse(localStorage.getItem(KEY_USERS));
+            if (!Array.isArray(u)) throw 0;
+            return u;
+        } catch (e) {
+            try { localStorage.setItem(KEY_USERS, JSON.stringify(SEED)); } catch (_) {}
+            return SEED.slice();
+        }
+    }
+    function saveUsers(u) { try { localStorage.setItem(KEY_USERS, JSON.stringify(u)); } catch (_) {} }
+
+    function normalizeRole(role) {
+        const r = String(role || 'reporter').toLowerCase().trim();
+        if (r === 'admin' || r === 'ppp_admin' || r === 'ppp admin') return 'admin';
+        if (r === 'contractor' || r === 'vendor') return 'contractor';
+        return 'reporter';
+    }
+
+    function storeSessionAndGo(userObj, keep) {
+        const session = {
+            id: userObj.id || userObj.matric_no || userObj.email,
+            name: userObj.name || 'Portal User',
+            email: userObj.email || '',
+            role: normalizeRole(userObj.role),
+            last: Date.now(),
+            keep: !!keep
+        };
+        try { sessionStorage.setItem(KEY_SESSION, JSON.stringify(session)); } catch (_) {}
+        window.location.href = 'dashboard.html';
+    }
+
+    /* ---------- Panel slide ---------- */
+    const whitePanel = document.getElementById('white-panel');
+    const bluePanel  = document.getElementById('blue-panel');
+
+    function openLogin(tab) {
+        switchTab(tab || 'login');
+        whitePanel.classList.remove('translate-x-full');
+        bluePanel.classList.add('md:pr-[42%]');
+    }
+    function closeLogin() {
+        whitePanel.classList.add('translate-x-full');
+        bluePanel.classList.remove('md:pr-[42%]');
+    }
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { closeForgot(); closeLogin(); }
+    });
+
+    /* ---------- Tab ---------- */
+    function switchTab(t) {
+        const isLogin = t === 'login';
+        document.getElementById('view-login').classList.toggle('hidden', !isLogin);
+        document.getElementById('view-register').classList.toggle('hidden', isLogin);
+        document.getElementById('tab-login').classList.toggle('tab-active', isLogin);
+        document.getElementById('tab-register').classList.toggle('tab-active', !isLogin);
+    }
+
+    /* ---------- Role preset ---------- */
+    function pickRole(role) {
+        const u = getUsers().find(x => x.role === role) || SEED.find(x => x.role === role);
+        document.querySelectorAll('.role-btn').forEach(b => b.classList.toggle('role-active', b.dataset.role === role));
+        if (!u) return;
+        document.getElementById('email').value = u.email;
+        document.getElementById('password').value = u.password;
+        document.getElementById('role-hint').textContent = 'Active Account: ' + u.name + ' (' + role + ')';
+        hide('login-error');
+    }
+
+    function togglePw(id, btn) {
+        const el = document.getElementById(id);
+        const show = el.type === 'password';
+        el.type = show ? 'text' : 'password';
+        btn.textContent = show ? 'HIDE' : 'SHOW';
+    }
+
+    function show(id, msg) { const e = document.getElementById(id); if (msg !== undefined) e.textContent = msg; e.classList.remove('hidden'); }
+    function hide(id) { document.getElementById(id).classList.add('hidden'); }
+
+    /* ---------- LOGIN (auth.php + fallback localStorage) ---------- */
+    document.getElementById('login-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        hide('login-error');
+        const email = document.getElementById('email').value.trim().toLowerCase();
+        const pw = document.getElementById('password').value;
+        const keep = document.getElementById('remember-me').checked;
+        const btn = document.getElementById('login-btn');
+        const err = m => { show('login-error', m); const f = e.target; f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); };
+
+        if (!email || !pw) return err('Please enter your email and password.');
+        if (!/^\S+@\S+\.\S+$/.test(email)) return err('Please enter a valid email address.');
+        if (pw.length < 8) return err('Password must be at least 8 characters.');
+
+        btn.disabled = true;
+        const origLabel = btn.innerHTML;
+        btn.innerHTML = 'Signing in...';
+
+        try {
+            const res = await fetch('auth.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'login', email, password: pw })
+            });
+            const rawText = await res.text();
+            let data = null;
+            try { data = JSON.parse(rawText); } catch (_) {}
+
+            if (data && data.ok) {
+                const u = data.user || data.data || {};
+                const localMatch = getUsers().find(x => x.email.toLowerCase() === email);
+                storeSessionAndGo({
+                    id: u.id || u.matric_no || (localMatch ? localMatch.id : email),
+                    name: u.name || u.full_name || (localMatch ? localMatch.name : email),
+                    email: u.email || email,
+                    role: u.role || (localMatch ? localMatch.role : 'reporter')
+                }, keep);
+                return;
+            }
+
+            if (data && data.ok === false && data.message && !/invalid action/i.test(data.message)) {
+                err(data.message);
+                btn.disabled = false;
+                btn.innerHTML = origLabel;
+                return;
+            }
+        } catch (_) {}
+
+        const user = getUsers().find(u => u.email.toLowerCase() === email);
+        if (!user || user.password !== pw) {
+            btn.disabled = false;
+            btn.innerHTML = origLabel;
+            return err('Invalid email or password.');
+        }
+        if (!user.active) {
+            btn.disabled = false;
+            btn.innerHTML = origLabel;
+            return err('This account has been deactivated. Contact PPP Admin.');
+        }
+
+        storeSessionAndGo(user, keep);
+    });
+
+    /* ---------- REGISTER (auth.php + localStorage) ---------- */
+    function strength(pw) {
+        let s = 0;
+        if (pw.length >= 8) s++;
+        if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) s++;
+        if (/\d/.test(pw)) s++;
+        if (/[^A-Za-z0-9]/.test(pw) || pw.length >= 12) s++;
+        return s;
+    }
+    document.getElementById('reg-pw').addEventListener('input', e => {
+        const pw = e.target.value, box = document.getElementById('pw-strength');
+        const t = document.getElementById('pw-strength-text'), f = document.getElementById('pw-strength-flag');
+        box.className = 'mono text-[11px] rounded-lg border px-3 py-2 flex justify-between ';
+        if (!pw) { box.className += 'bg-slate-50 border-slate-200 text-slate-500'; t.textContent = 'Strength: enter a password (min 8 chars)'; f.textContent = ''; return; }
+        if (pw.length < 8) { box.className += 'bg-red-50 border-red-200 text-red-700'; t.textContent = 'Strength: Too short (needs ≥ 8 chars)'; f.textContent = 'FAIL'; return; }
+        const s = strength(pw);
+        if (s >= 3) { box.className += 'bg-emerald-50 border-emerald-200 text-emerald-700'; t.textContent = 'Strength: Strong (Meets NFR-01 ≥ 8 chars & bcrypt hashing)'; f.textContent = 'PASS'; }
+        else        { box.className += 'bg-amber-50 border-amber-200 text-amber-700';       t.textContent = 'Strength: Fair (add upper/lower case, numbers or symbols)'; f.textContent = 'PASS'; }
+    });
+
+    document.getElementById('register-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        hide('reg-error'); hide('reg-ok');
+        const v = id => document.getElementById(id).value.trim();
+        const name = v('reg-name').toUpperCase(), matric = v('reg-matric').toUpperCase(), phone = v('reg-phone'),
+              email = v('reg-email').toLowerCase(), pw = document.getElementById('reg-pw').value, pw2 = document.getElementById('reg-pw2').value;
+        const btn = document.getElementById('reg-btn');
+        const err = m => show('reg-error', m);
+
+        if (!name || !matric || !phone || !email || !pw || !pw2) return err('All fields marked * are required.');
+        if (!/^\S+@\S+\.\S+$/.test(email)) return err('Please enter a valid email address.');
+        if (!/^[0-9+\-\s]{9,15}$/.test(phone)) return err('Please enter a valid contact number.');
+        if (pw.length < 8) return err('Password must be at least 8 characters.');
+        if (pw !== pw2) return err('Passwords do not match.');
+
+        const users = getUsers();
+        if (users.some(u => u.email.toLowerCase() === email)) return err('This email is already registered (email must be unique).');
+        if (users.some(u => u.id.toUpperCase() === matric)) return err('This Matric / Staff No. is already registered.');
+
+        btn.disabled = true;
+        const origLabel = btn.innerHTML;
+        btn.innerHTML = 'Registering...';
+
+        try {
+            const res = await fetch('auth.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'register',
+                    id: matric,
+                    matric_no: matric,
+                    name,
+                    full_name: name,
+                    phone,
+                    email,
+                    password: pw,
+                    role: 'reporter'
+                })
+            });
+            const data = await res.json().catch(() => null);
+            if (data && data.ok === false && data.message && !/invalid action/i.test(data.message)) {
+                err(data.message);
+                btn.disabled = false;
+                btn.innerHTML = origLabel;
+                return;
+            }
+        } catch (_) {}
+
+        users.push({ id:matric, name:name, email:email, phone:phone, role:'reporter', password:pw, active:1 });
+        saveUsers(users);
+
+        btn.disabled = false;
+        btn.innerHTML = origLabel;
+        show('reg-ok', 'Account created! Redirecting you to Sign In…');
+        e.target.reset();
+        document.getElementById('reg-pw').dispatchEvent(new Event('input'));
+        setTimeout(() => {
+            switchTab('login');
+            document.getElementById('email').value = email;
+            document.getElementById('password').value = '';
+            document.getElementById('password').focus();
+            document.getElementById('role-hint').textContent = 'Account created. Enter your password to sign in.';
+            hide('reg-ok');
+        }, 1400);
+    });
+
+    /* ---------- Forgot password ---------- */
+    function openForgot() {
+        hide('forgot-msg');
+        document.getElementById('forgot-email').value = document.getElementById('email').value;
+        const m = document.getElementById('forgot-modal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function closeForgot() {
+        const m = document.getElementById('forgot-modal'); m.classList.add('hidden'); m.classList.remove('flex');
+    }
+    function submitForgot() {
+        const email = document.getElementById('forgot-email').value.trim().toLowerCase();
+        const box = document.getElementById('forgot-msg');
+        box.classList.remove('hidden', 'bg-red-50', 'text-red-700', 'bg-emerald-50', 'text-emerald-700');
+        if (!/^\S+@\S+\.\S+$/.test(email)) {
+            box.classList.add('bg-red-50', 'text-red-700'); box.textContent = 'Please enter a valid email address.'; return;
+        }
+        box.classList.add('bg-emerald-50', 'text-emerald-700');
+        box.textContent = 'If this email is registered, PPP Admin has been notified to reset your password.';
+    }
+
+    /* ---------- Init ---------- */
+    getUsers();
+    switchTab('login');
+    if (location.hash === '#register') openLogin('register');
+    else if (location.hash === '#login' || new URLSearchParams(location.search).get('expired')) openLogin('login');
+    </script>
+</body>
+</html>

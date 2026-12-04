@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - UTeM Hazard Portal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet: guna salinan local (assets/leaflet/) dulu; kalau tiada, auto guna CDN -->
+    <link rel="stylesheet" href="assets/leaflet/leaflet.css" onerror="this.onerror=null;this.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'">
+    <script src="assets/leaflet/leaflet.js"></script>
+    <script>window.L || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"><\/script>');</script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+        body { font-family:'Inter',sans-serif; }
+        .mono { font-family:'JetBrains Mono',monospace; }
+        .inp { width:100%; padding:.6rem .8rem; border:1px solid #cbd5e1; border-radius:.5rem; font-size:.85rem; outline:none; background:#fff; }
+        .inp:focus { border-color:#2563eb; box-shadow:0 0 0 2px #bfdbfe; }
+        .lbl { display:block; font-size:.75rem; font-weight:600; color:#334155; margin-bottom:.25rem; }
+        .btn { padding:.6rem 1rem; border-radius:.5rem; font-size:.8rem; font-weight:600; transition:.15s; cursor:pointer; }
+        .btn-blue { background:#2563eb; color:#fff; } .btn-blue:hover { background:#1d4ed8; }
+        .btn-green { background:#059669; color:#fff; } .btn-green:hover { background:#047857; }
+        .btn-amber { background:#d97706; color:#fff; } .btn-amber:hover { background:#b45309; }
+        .btn-line { border:1px solid #cbd5e1; background:#fff; color:#334155; } .btn-line:hover { background:#f1f5f9; }
+        .btn-red { border:1px solid #fecaca; background:#fef2f2; color:#b91c1c; } .btn-red:hover { background:#fee2e2; }
+        .card { background:#fff; border:1px solid #e2e8f0; border-radius:.75rem; }
+        .tag { font-family:'JetBrains Mono',monospace; font-size:10px; padding:2px 8px; border-radius:4px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; }
+        .navbtn.active { background:#2563eb; color:#fff; font-weight:600; }
+        .leaflet-container { font-family:'Inter',sans-serif; }
+        #toast { transition:.3s; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+<div class="flex min-h-screen">
+    <aside class="w-60 shrink-0 bg-slate-950 text-white flex flex-col sticky top-0 h-screen">
+        <div class="p-5 flex items-center gap-3 border-b border-slate-800">
+            <div id="brand-logo" class="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-xs"></div>
+            <div>
+                <div id="brand-title" class="font-bold text-[13px] leading-tight"></div>
+                <div id="brand-sub" class="mono text-[9px] leading-tight"></div>
+            </div>
+        </div>
+        <nav id="nav" class="flex-1 p-3 space-y-1 overflow-y-auto"></nav>
+        <div class="p-4 border-t border-slate-800">
+            <div id="who-name" class="text-[13px] font-semibold leading-tight"></div>
+            <div id="who-meta" class="mono text-[10px] text-slate-400 mb-3"></div>
+            <button onclick="signOut()" class="mono w-full text-xs bg-slate-800 hover:bg-slate-700 rounded-lg py-2">⎋ Sign Out (UC-01)</button>
+            <button onclick="resetDemo()" class="w-full text-[10px] text-slate-500 hover:text-slate-300 mt-2">Reset demo data</button>
+        </div>
+    </aside>
+
+    <main class="flex-1 min-w-0 p-6 lg:p-8">
+        <header class="flex flex-wrap items-start justify-between gap-3 mb-6">
+            <div>
+                <div class="mono text-[10px] tracking-widest text-slate-400">PEJABAT PENGURUSAN PEMBANGUNAN (PPP) • UTEM MAIN CAMPUS</div>
+                <h1 id="page-title" class="text-xl lg:text-2xl font-bold mt-1"></h1>
+            </div>
+            <div id="head-right" class="flex items-center gap-2"></div>
+        </header>
+        <div id="content"></div>
+    </main>
+</div>
+
+<div id="modal" class="hidden fixed inset-0 z-[2000] bg-slate-950/60 backdrop-blur-sm items-center justify-center p-4"></div>
+<div id="toast" class="fixed bottom-6 right-6 z-[3000] opacity-0 pointer-events-none bg-slate-900 text-white text-sm px-4 py-3 rounded-lg shadow-xl max-w-sm"></div>
+
+<script>
+/* ================= UTIL ================= */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const p2 = n => String(n).padStart(2,'0');
+const fmtD = iso => { const d = new Date(iso); return isNaN(d.getTime()) ? String(iso || '') : (p2(d.getDate()) + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear()); };
+const fmtT = iso => { const d = new Date(iso); return isNaN(d.getTime()) ? String(iso || '') : (fmtD(iso) + ', ' + p2(d.getHours()) + ':' + p2(d.getMinutes())); };
+const nowISO = () => { const d = new Date(); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'T'+p2(d.getHours())+':'+p2(d.getMinutes())+':00'; };
+const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
+const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast('Storage full — please use smaller photos or reset demo data.'); return false; } };
+function toast(m) { const t = $('toast'); t.textContent = m; t.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.opacity = 0, 3200); }
+
+/* ================= SESSION ================= */
+const KEY_SESSION = 'utem_session', KEY_USERS = 'utem_users', KEY_REPORTS = 'utem_reports', IDLE_MS = 30*60*1000;
+function getSession() { try { return JSON.parse(sessionStorage.getItem(KEY_SESSION)); } catch (e) { return null; } }
+function signOut(expired) { try { sessionStorage.removeItem(KEY_SESSION); } catch (_) {} location.href = 'index.html' + (expired ? '?expired=1' : '#login'); }
+const S = getSession();
+if (!S || Date.now() - S.last > IDLE_MS) signOut(!!S);
+
+/* ================= SEED DATA ================= */
+const ZONES = [
+  { name:'FTMK Zone (Fakulti Teknologi Maklumat & Komunikasi)', short:'FTMK Zone', ll:[2.3140,102.3200] },
+  { name:'Main Gate Persiaran UTeM', short:'Main Gate Persiaran UTeM', ll:[2.3095,102.3185] },
+  { name:'Kompleks Satria Residential Road', short:'Kompleks Satria Road', ll:[2.3170,102.3250] },
+  { name:'Perpustakaan Laman Hikmah', short:'Perpustakaan Laman Hikmah', ll:[2.3125,102.3225] },
+  { name:'Kompleks Dewan Kuliah', short:'Kompleks Dewan Kuliah', ll:[2.3150,102.3215] },
+  { name:'Bangunan Canselori Loop', short:'Bangunan Canselori Loop', ll:[2.3135,102.3195] }
+];
+const CATS = ['Pothole / Road Surface Damage','Damaged Road Curb','Faded Zebra Crossing','Road Subsidence / Crack','Speed Bump Damage','Drain / Grate Damage','Roadworks / Obstruction'];
+const STEPS = ['Reported','Assigned','In Progress','Pending Verification','Completed'];
+const PRIO = ['Low','Medium','High','Critical'];
+const PCOL = { Critical:'#dc2626', High:'#f59e0b', Medium:'#2563eb', Low:'#16a34a' };
+const zoneOf = n => ZONES.find(z => z.name === n) || { name:n, short:n, ll:[2.3138,102.3211] };
+
+function svgPhoto(kind, label) {
+  const road = '<rect width="400" height="260" fill="#cfe5fb"/><path d="M0 110 Q90 80 190 105 T400 100 V260 H0Z" fill="#2f3e50"/><path d="M110 260 L190 110" stroke="#facc15" stroke-width="7"/>';
+  const items = {
+    pothole:'<ellipse cx="250" cy="185" rx="62" ry="22" fill="#111827"/><ellipse cx="250" cy="186" rx="42" ry="12" fill="#2b7ca8"/><path d="M175 205 l12 -42 l12 42z" fill="#f97316"/>',
+    repaired:'<polygon points="200,170 300,170 315,215 190,215" fill="#1f2937" stroke="#64748b" stroke-width="2"/>',
+    curb:'<rect x="0" y="195" width="400" height="22" fill="#e5e7eb"/><path d="M60 195 l40 22 M150 195 l40 22 M240 195 l40 22 M330 195 l40 22" stroke="#facc15" stroke-width="8"/><path d="M180 195 l30 -14 l20 14z" fill="#111827"/>',
+    subsidence:'<polygon points="200,170 270,160 330,185 290,218 215,210" fill="#111827" stroke="#f97316" stroke-width="3"/>',
+    crossing:'<g fill="#e5e7eb" opacity=".35"><rect x="170" y="150" width="14" height="70"/><rect x="200" y="150" width="14" height="70"/><rect x="230" y="150" width="14" height="70"/></g>',
+    bump:'<ellipse cx="250" cy="190" rx="75" ry="18" fill="#1f2937" stroke="#facc15" stroke-width="3" stroke-dasharray="8 5"/>',
+    drain:'<rect x="200" y="175" width="90" height="40" fill="#0f172a" stroke="#94a3b8" stroke-width="3"/><path d="M215 175 v40 M235 175 v40 M255 175 v40 M275 175 v40" stroke="#475569" stroke-width="3"/>'
+  };
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">' + road + (items[kind]||'') +
+    '<rect x="10" y="232" width="' + (label.length*7+16) + '" height="20" rx="3" fill="#0f172a" opacity=".85"/><text x="18" y="246" font-family="monospace" font-size="11" fill="#fff">' + label + '</text></svg>';
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
+
+const SEED_USERS = [
+  { id:'D032510226', name:'Muhammad Ammar Hariz Bin Yazid Hamdi', email:'d032510226@student.utem.edu.my', phone:'012-3456789', role:'reporter', password:'password123', active:1 },
+  { id:'D032510545', name:'Muhammad Ameer Amsyar Bin Hamdan', email:'d032510545@student.utem.edu.my', phone:'012-6548921', role:'reporter', password:'password123', active:1 },
+  { id:'D032510516', name:'Ahmad Ariq Bin Azwar', email:'d032510516@student.utem.edu.my', phone:'011-2223334', role:'reporter', password:'password123', active:1 },
+  { id:'D032510547', name:'Fariz Zafar Bin Che Hussin', email:'d032510547@student.utem.edu.my', phone:'013-4445556', role:'reporter', password:'password123', active:1 },
+  { id:'PPP-PIC-01', name:'Ir. Ts. Hjh Azlianor / PPP PIC', email:'ppp.admin@utem.edu.my', phone:'06-2702000', role:'admin', password:'admin12345', active:1 },
+  { id:'CON-UTEM-01', name:'Syarikat Pembinaan Jalan Melaka Sdn. Bhd.', email:'dispatch@spjmelaka.com.my', phone:'06-2882211', role:'contractor', password:'vendor12345', active:1 },
+  { id:'CON-UTEM-02', name:'Melaka Civil & Asphalt Engineering Sdn. Bhd.', email:'ops@melakacivil.com.my', phone:'06-2883322', role:'contractor', password:'vendor12345', active:1 },
+  { id:'CON-UTEM-03', name:'Tuah Infra Maintenance Enterprise', email:'hello@tuahinfra.my', phone:'06-2884433', role:'contractor', password:'vendor12345', active:1 },
+  { id:'CON-UTEM-04', name:'Hang Tuah Paving & Civil Works (Legacy)', email:'admin@htpaving.my', phone:'06-2885544', role:'contractor', password:'vendor12345', active:0 }
+];
+function ensureUsers() {
+  const u = jget(KEY_USERS, []); let ch = false;
+  SEED_USERS.forEach(s => { if (!u.some(x => x.id === s.id)) { u.push(s); ch = true; } });
+  if (ch || !localStorage.getItem(KEY_USERS)) jset(KEY_USERS, u);
+}
+const H = (at, from, to, by, note) => ({ at, from, to, by, note });
+function seedReports() {
+  const R1 = 'Muhammad Ammar Hariz (Reporter)', ADM = 'PPP Admin', C1 = 'Contractor';
+  return [
+    { id:'HR-2026-0089', zone:ZONES[3].name, category:CATS[2], desc:'Zebra crossing near the library is almost invisible.', photo:svgPhoto('crossing','crossing_lib.jpg'), photoName:'crossing_lib.jpg', reporterId:'D032510226', reporterName:'Muhammad Ammar Hariz', created:'2026-10-28T10:00:00', status:'Completed', priority:'Medium', contractorId:'CON-UTEM-01', target:'2026-10-31', adminRemarks:'Thermoplastic road marking repainted and verified per SOP PK02.', pinned:0, lat:null, lng:null, caption:'', duplicate:0, rework:'', claim:{ photo:svgPhoto('repaired','AFTER: crossing_done.jpg'), name:'crossing_done.jpg', notes:'Repainted with thermoplastic paint.', at:'2026-10-30T15:00:00' },
+      history:[H('2026-10-28T10:00:00',null,'Reported',R1,''),H('2026-10-28T14:00:00','Reported','Assigned',ADM,'Assigned for repainting.'),H('2026-10-29T09:00:00','Assigned','In Progress',C1,'Work started.'),H('2026-10-30T15:00:00','In Progress','Pending Verification',C1,'Completion claim submitted.'),H('2026-10-31T10:00:00','Pending Verification','Completed',ADM,'Verified per SOP PK02.')] },
+    { id:'HR-2026-0094', zone:ZONES[1].name, category:CATS[3], desc:'Crack on road near main gate.', photo:svgPhoto('subsidence','gate_crack.jpg'), photoName:'gate_crack.jpg', reporterId:'D032510226', reporterName:'Muhammad Ammar Hariz', created:'2026-11-01T11:00:00', status:'Rejected', priority:'', contractorId:'', target:'', adminRemarks:'Duplicate of active report #HR-2026-0092 in Main Gate Zone. Record kept per BR-06.', pinned:0, lat:null, lng:null, caption:'', duplicate:1, rework:'', claim:null,
+      history:[H('2026-11-01T11:00:00',null,'Reported',R1,''),H('2026-11-01T15:00:00','Reported','Rejected',ADM,'Duplicate of #HR-2026-0092.')] },
+    { id:'HR-2026-0098', zone:ZONES[4].name, category:CATS[0], desc:'Cold-mix patch along Dewan Kuliah road is damaged.', photo:svgPhoto('pothole','kuliah_patch.jpg'), photoName:'kuliah_patch.jpg', reporterId:'D032510516', reporterName:'Ahmad Ariq', created:'2026-11-02T09:30:00', status:'In Progress', priority:'High', contractorId:'CON-UTEM-01', target:'2026-11-12', adminRemarks:'Verified.', pinned:0, lat:null, lng:null, caption:'', duplicate:0,
+      rework:"Marked 'Tidak Sempurna' per SOP PK02 Clause 6.7.4 during site inspection. Cold-mix patch edge is uneven by 3cm and pooling water. Re-compact with hot-mix asphalt and upload new post-repair photo.",
+      claim:{ photo:svgPhoto('repaired','AFTER: kuliah_after.jpg'), name:'kuliah_after.jpg', notes:'Patched with cold-mix.', at:'2026-11-05T16:00:00' },
+      history:[H('2026-11-02T09:30:00',null,'Reported','Ahmad Ariq (Reporter)',''),H('2026-11-02T13:00:00','Reported','Assigned',ADM,'Assigned.'),H('2026-11-03T08:30:00','Assigned','In Progress',C1,'Started.'),H('2026-11-05T16:00:00','In Progress','Pending Verification',C1,'Claim submitted.'),H('2026-11-06T10:00:00','Pending Verification','In Progress',ADM,'Defective — rework required.')] },
+    { id:'HR-2026-0101', zone:ZONES[2].name, category:CATS[1], desc:'Crushed concrete curbstone along Kompleks Satria bend.', photo:svgPhoto('curb','curb_satria.png'), photoName:'curb_satria.png', reporterId:'D032510226', reporterName:'Muhammad Ammar Hariz', created:'2026-11-04T08:20:00', status:'Assigned', priority:'High', contractorId:'CON-UTEM-01', target:'2026-11-12', adminRemarks:'Replace 3m damaged curb section and repaint yellow-black hazard stripes.', pinned:1, lat:2.3170, lng:102.3250, caption:'Damaged Curb - Keep Right', duplicate:0, rework:'', claim:null,
+      history:[H('2026-11-04T08:20:00',null,'Reported',R1,''),H('2026-11-04T11:00:00','Reported','Assigned',ADM,'Scheduled for curbstone replacement by 12 Nov 2026.')] },
+    { id:'HR-2026-0102', zone:ZONES[4].name, category:CATS[4], desc:'Exposed aggregate and deep cavity across speed bump approaching Dewan Kuliah.', photo:svgPhoto('bump','broken_asphalt_kuliah.jpg'), photoName:'broken_asphalt_kuliah.jpg', reporterId:'D032510547', reporterName:'Fariz Zafar', created:'2026-11-03T09:00:00', status:'Pending Verification', priority:'Medium', contractorId:'CON-UTEM-02', target:'2026-11-10', adminRemarks:'Resurface speed bump.', pinned:0, lat:null, lng:null, caption:'', duplicate:0, rework:'',
+      claim:{ photo:svgPhoto('bump','AFTER: speedbump_repaved_proof.jpg'), name:'speedbump_repaved_proof.jpg', notes:'Resurfaced speed bump profile with AC14 asphalt and applied reflective yellow thermoplastic stripes.', at:'2026-11-08T14:00:00' },
+      history:[H('2026-11-03T09:00:00',null,'Reported','Fariz Zafar (Reporter)',''),H('2026-11-03T12:00:00','Reported','Assigned',ADM,'Assigned.'),H('2026-11-05T08:00:00','Assigned','In Progress',C1,'Started.'),H('2026-11-08T14:00:00','In Progress','Pending Verification',C1,'Claim submitted.')] },
+    { id:'HR-2026-0104', zone:ZONES[0].name, category:CATS[0], desc:'Deep sharp-edged pothole approximately 60cm wide in the left turning lane exiting FTMK Roundabout toward Kompleks Kuliah. Collects rainwater and poses severe tire hazard to motorcycles.', photo:svgPhoto('pothole','potholes_01.jpg'), photoName:'pothole_ftmk.jpg', reporterId:'D032510226', reporterName:'Muhammad Ammar Hariz', created:'2026-11-06T09:15:00', status:'In Progress', priority:'Critical', contractorId:'CON-UTEM-01', target:'2026-11-10', adminRemarks:'Assigned to Syarikat Pembinaan Jalan Melaka. Public map alert active.', pinned:1, lat:2.3140, lng:102.3200, caption:'Deep Pothole - Slow Down', duplicate:0, rework:'', claim:null,
+      history:[H('2026-11-06T09:15:00',null,'Reported',R1,''),H('2026-11-06T11:40:00','Reported','Assigned',ADM,"Verified photo; pinned 'Deep Pothole - Slow Down' to map."),H('2026-11-07T08:30:00','Assigned','In Progress',C1,'Barricades deployed; cutting damaged asphalt edge.')] },
+    { id:'HR-2026-0105', zone:ZONES[1].name, category:CATS[6], desc:'Left lane blocked by construction near main gate.', photo:svgPhoto('subsidence','gate_works.jpg'), photoName:'gate_works.jpg', reporterId:'D032510545', reporterName:'Muhammad Ameer Amsyar', created:'2026-11-07T10:00:00', status:'In Progress', priority:'Critical', contractorId:'CON-UTEM-02', target:'2026-11-14', adminRemarks:'Lane closure confirmed.', pinned:1, lat:2.3095, lng:102.3185, caption:'Under Construction - Left Lane Closed', duplicate:0, rework:'', claim:null,
+      history:[H('2026-11-07T10:00:00',null,'Reported','Muhammad Ameer Amsyar (Reporter)',''),H('2026-11-07T11:30:00','Reported','Assigned',ADM,'Assigned.'),H('2026-11-08T08:00:00','Assigned','In Progress',C1,'Works started.')] },
+    { id:'HR-2026-0106', zone:ZONES[3].name, category:CATS[4], desc:'Speed bump surface worn out near library.', photo:svgPhoto('bump','bump_lib.jpg'), photoName:'bump_lib.jpg', reporterId:'D032510516', reporterName:'Ahmad Ariq', created:'2026-11-07T14:00:00', status:'Assigned', priority:'Medium', contractorId:'CON-UTEM-02', target:'2026-11-15', adminRemarks:'Repave.', pinned:1, lat:2.3125, lng:102.3225, caption:'Speed Bump Repaving Ahead', duplicate:0, rework:'', claim:null,
+      history:[H('2026-11-07T14:00:00',null,'Reported','Ahmad Ariq (Reporter)',''),H('2026-11-08T09:00:00','Reported','Assigned',ADM,'Assigned.')] },
+    { id:'HR-2026-0108', zone:ZONES[1].name, category:CATS[3], desc:'Severe asphalt subsidence near the Main Gate arch.', photo:svgPhoto('subsidence','main_gate_subsidence.jpg'), photoName:'main_gate_subsidence.jpg', reporterId:'D032510516', reporterName:'Ahmad Ariq', created:'2026-11-09T08:00:00', status:'Reported', priority:'', contractorId:'', target:'', adminRemarks:'', pinned:0, lat:null, lng:null, caption:'', duplicate:1, rework:'', claim:null,
+      history:[H('2026-11-09T08:00:00',null,'Reported','Ahmad Ariq (Reporter)','')] },
+    { id:'HR-2026-0109', zone:ZONES[5].name, category:CATS[5], desc:'Broken storm drain grate beside Canselori loop.', photo:svgPhoto('drain','canselori_drain.jpg'), photoName:'canselori_drain.jpg', reporterId:'D032510547', reporterName:'Fariz Zafar', created:'2026-11-09T09:30:00', status:'Reported', priority:'', contractorId:'', target:'', adminRemarks:'', pinned:0, lat:null, lng:null, caption:'', duplicate:0, rework:'', claim:null,
+      history:[H('2026-11-09T09:30:00',null,'Reported','Fariz Zafar (Reporter)','')] }
+  ];
+}
+ensureUsers();
+
+/* ================= MYSQL SYNC LAYER (hazards.php) ================= */
+let REPORTS_CACHE = jget(KEY_REPORTS, []);
+let dbReady = false;
+
+function mergeWithSeed(dbItems) {
+  const seed = seedReports();
+  const mapById = new Map();
+  seed.forEach(s => mapById.set(s.id, { ...s, _fromDb: false }));
+  (dbItems || []).forEach(d => {
+    const key = d.id || ('DB-' + d.db_id);
+    mapById.set(key, { ...d, _fromDb: true });
+  });
+  return Array.from(mapById.values());
+}
+
+async function syncFromMySQL(shouldRender = false) {
+  try {
+    const res = await fetch('hazards.php');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data || !data.ok) return;
+    dbReady = true;
+    const rows = Array.isArray(data.hazards) ? data.hazards : (Array.isArray(data.reports) ? data.reports : []);
+    REPORTS_CACHE = rows.length > 0 ? mergeWithSeed(rows) : seedReports();
+    jset(KEY_REPORTS, REPORTS_CACHE);
+    if (shouldRender) render();
+  } catch (_) {}
+}
+
+async function createReportInMySQL(item) {
+  const payload = {
+    ...item,
+    user_id: (S && Number.isInteger(Number(S.id))) ? Number(S.id) : null,
+    location: item.zone || item.location || 'UTeM Main Campus',
+    title: item.category ? (item.category + (item.zone ? ' - ' + zoneOf(item.zone).short : '')) : 'Road Hazard Report',
+    description: item.desc || ''
+  };
+  const res = await fetch('hazards.php', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    throw new Error(data.message || 'Failed to save to MySQL.');
+  }
+  return data.hazard || data.report || { ...item, db_id: data.id, _fromDb: true };
+}
+
+async function updateReportInMySQL(item) {
+  const payload = {
+    ...item,
+    location: item.zone || item.location || 'UTeM Main Campus',
+    title: item.category ? (item.category + (item.zone ? ' - ' + zoneOf(item.zone).short : '')) : 'Road Hazard Report',
+    description: item.desc || ''
+  };
+  const res = await fetch('hazards.php', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    throw new Error(data.message || 'Failed to update MySQL record.');
+  }
+  return data.hazard || data.report || { ...item, _fromDb: true };
+}
+
+async function deleteReportFromMySQL(item) {
+  const q = item.db_id
+    ? ('db_id=' + encodeURIComponent(item.db_id))
+    : ('id=' + encodeURIComponent(item.id));
+  const res = await fetch('hazards.php?' + q, { method: 'DELETE' });
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    throw new Error(data.message || 'Failed to delete from MySQL.');
+  }
+}
+
+const getReports = () => REPORTS_CACHE;
+const saveReports = r => {
+  REPORTS_CACHE = r;
+  jset(KEY_REPORTS, r);
+};
+const getUsers = () => jget(KEY_USERS, []);
+const userById = id => getUsers().find(u => u.id === id);
+
+async function resetDemo() {
+  if (!confirm('Reset all reports and accounts back to demo data?')) return;
+  try {
+    const dbOnly = REPORTS_CACHE.filter(x => x._fromDb);
+    for (const item of dbOnly) {
+      await deleteReportFromMySQL(item);
+    }
+  } catch (_) {}
+  localStorage.removeItem(KEY_REPORTS);
+  localStorage.removeItem(KEY_USERS);
+  REPORTS_CACHE = seedReports();
+  jset(KEY_REPORTS, REPORTS_CACHE);
+  location.reload();
+}
+
+/* ================= ROLE CONFIG ================= */
+const ROLE = {
+  reporter: { logo:'UTeM', logoCls:'bg-blue-600', title:'HAZARD PORTAL', sub:'REPORTER WORKSPACE', subCls:'text-blue-400', nav:[['tracker','My Reports & Tracker','UC-03'],['submit','Submit Hazard Report','UC-02'],['map','Campus Hazard Alert Map','UC-06']] },
+  contractor: { logo:'🏗', logoCls:'bg-amber-500 text-base', title:'VENDOR DISPATCH', sub:'CONTRACTOR PORTAL', subCls:'text-amber-400', nav:[['orders','Assigned Work Orders','UC-07'],['claim','Submit Completion Proof','UC-08'],['map','Campus Alert Map','UC-06']] },
+  admin: { logo:'PPP', logoCls:'bg-indigo-600', title:'PPP ADMIN COMMAND', sub:'MAINTENANCE OFFICER PIC', subCls:'text-blue-400', nav:[['triage','Triage, Assign & Pin Map','UC-04/05'],['verify','PK02 Repair Verification','UC-09'],['analytics','Operational Analytics','UC-10'],['users','User & Vendor Accounts','UC-11']] }
+};
+const cfg = ROLE[S && S.role] || ROLE.reporter;
+const TITLES = {
+  tracker:'My Submitted Reports & Lifecycle Status Tracker (UC-03)', submit:'Submit Road Hazard Report Form (UC-02)', map:'Interactive Campus Hazard Alert Map (UC-06)',
+  orders:'Assigned Maintenance Work Orders (UC-07)', claim:'Submit Post-Repair Completion Claim & Proof (UC-08)',
+  triage:'Report Review, Contractor Assignment & Public Alert Map Pinning Studio (UC-04 & UC-05)', verify:'SOP PK02 Post-Repair Inspection & Verification Queue (UC-09)',
+  analytics:'Operational Summary & Maintenance Analytics Dashboard (UC-10)', users:'User & Certified Contractor Account Management (UC-11)'
+};
+let view = cfg.nav[0][0];
+const ST = { selTracker:null, selTriage:null, selVerify:null, claimId:null, photo:null, after:null, pin:null, flt:{status:'',cat:'',zone:''} };
+let map = null;
+
+function badge(s) {
+  const c = { 'Reported':'bg-slate-100 text-slate-700 border-slate-300', 'Assigned':'bg-blue-50 text-blue-700 border-blue-200', 'In Progress':'bg-amber-50 text-amber-700 border-amber-300', 'Pending Verification':'bg-purple-50 text-purple-700 border-purple-200', 'Completed':'bg-emerald-50 text-emerald-700 border-emerald-300', 'Rejected':'bg-red-50 text-red-700 border-red-200' }[s] || 'bg-slate-100';
+  return '<span class="mono text-[10px] font-semibold px-2 py-0.5 rounded-full border ' + c + '">' + esc(s) + '</span>';
+}
+function pBadge(p) { if (!p) return ''; const c = { Critical:'bg-red-50 text-red-700 border-red-200', High:'bg-amber-50 text-amber-700 border-amber-200', Medium:'bg-blue-50 text-blue-700 border-blue-200', Low:'bg-emerald-50 text-emerald-700 border-emerald-200' }[p]; return '<span class="mono text-[10px] font-semibold px-2 py-0.5 rounded border ' + c + '">PRIORITY: ' + p.toUpperCase() + '</span>'; }
+const isOpen = r => !['Completed','Rejected','Cancelled'].includes(r.status);
+const stat = (label, val, sub, col) => '<div class="card p-4"><div class="mono text-[10px] tracking-wide ' + (col||'text-slate-500') + '">' + label + '</div><div class="mono text-3xl font-bold mt-2">[ ' + val + ' ]</div><div class="mono text-[10px] text-slate-400 mt-1">' + sub + '</div></div>';
+
+/* ================= PHOTO ================= */
+function readImage(file) {
+  return new Promise((res, rej) => {
+    if (!/^image\/(jpeg|png)$/.test(file.type)) return rej('Only JPEG or PNG images are allowed.');
+    if (file.size > 5*1024*1024) return rej('Image exceeds the 5 MB limit.');
+    const fr = new FileReader();
+    fr.onload = () => { const im = new Image();
+      im.onload = () => { const sc = Math.min(1, 900/Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = im.width*sc; c.height = im.height*sc; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res({ data:c.toDataURL('image/jpeg', .7), name:file.name, size:file.size }); };
+      im.onerror = () => rej('Could not read this image.'); im.src = fr.result; };
+    fr.onerror = () => rej('Could not read this file.'); fr.readAsDataURL(file);
+  });
+}
+async function pickPhoto(input, key, previewId) {
+  const f = input.files[0]; if (!f) return;
+  try { ST[key] = await readImage(f); $(previewId).innerHTML = photoPreview(ST[key]); }
+  catch (e) { ST[key] = null; input.value = ''; $(previewId).innerHTML = '<div class="text-sm text-red-600 p-3">' + esc(e) + '</div>'; }
+}
+const photoPreview = p => '<img src="' + p.data + '" class="w-full rounded-lg border border-slate-200 mb-2"><div class="flex justify-between text-[11px] mono"><span>' + esc(p.name) + ' • ' + (p.size/1048576).toFixed(2) + ' MB</span><span class="text-emerald-600 font-semibold">READY</span></div>';
+
+/* ================= MODAL ================= */
+function openModal(html) { const m = $('modal'); m.innerHTML = '<div class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">' + html + '</div>'; m.classList.remove('hidden'); m.classList.add('flex'); }
+function closeModal() { const m = $('modal'); m.classList.add('hidden'); m.classList.remove('flex'); m.innerHTML = ''; }
+$('modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });
+
+/* ================= NAV / RENDER ================= */
+function go(v) { view = v; render(); window.scrollTo(0, 0); }
+function renderShell() {
+  $('brand-logo').textContent = cfg.logo; $('brand-logo').className += ' ' + cfg.logoCls;
+  $('brand-title').textContent = cfg.title; $('brand-sub').textContent = cfg.sub; $('brand-sub').classList.add(cfg.subCls);
+  $('who-name').textContent = S.name; $('who-meta').textContent = S.id + ' • ' + S.role;
+  $('nav').innerHTML = cfg.nav.map(n => '<button data-v="' + n[0] + '" onclick="go(\'' + n[0] + '\')" class="navbtn w-full flex items-center justify-between gap-2 text-left text-[13px] px-3 py-3 rounded-lg text-slate-300 hover:bg-slate-800"><span>' + n[1] + '</span><span class="mono text-[9px] bg-slate-900/70 px-1.5 py-0.5 rounded shrink-0">' + n[2] + '</span></button>').join('');
+}
+function render() {
+  if (map) { map.remove(); map = null; }
+  document.querySelectorAll('.navbtn').forEach(b => b.classList.toggle('active', b.dataset.v === view));
+  $('page-title').textContent = TITLES[view];
+  const alerts = getReports().filter(r => r.pinned).length;
+  $('head-right').innerHTML = S.role === 'reporter'
+    ? '<button onclick="go(\'map\')" class="mono text-xs px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800">● ' + alerts + ' Active Campus Road Alerts</button><button onclick="go(\'submit\')" class="btn btn-blue">+ Report New Road Hazard</button>'
+    : S.role === 'contractor' ? '<span class="mono text-[11px] px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700">Rule BR-02: Self-Assignment Prohibited</span>'
+    : '<span class="mono text-[11px] px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700">BR-06 Soft-Delete Enforced (No DELETE FROM)</span>';
+  ({ tracker:vTracker, submit:vSubmit, map:vMap, orders:vOrders, claim:vClaim, triage:vTriage, verify:vVerify, analytics:vAnalytics, users:vUsers })[view]();
+}
+
+/* ---------- Leaflet helper ---------- */
+function mountMap(id, center, zoom) {
+  if (typeof L === 'undefined') { $(id).innerHTML = '<div class="h-full flex items-center justify-center text-sm text-slate-500 p-6 text-center">Map library could not load. Check your internet connection (Leaflet + OpenStreetMap tiles required).</div>'; return null; }
+  map = L.map(id).setView(center, zoom);
+  const m0 = map;
+  const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(m0);
+  const carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { subdomains:'abcd', maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>' });
+  L.control.layers({ 'OpenStreetMap': osm, 'OSM data (CARTO)': carto }, null, { position:'topright' }).addTo(m0);
+  const useBackup = () => { if (m0 !== map || !m0.hasLayer(osm)) return; m0.removeLayer(osm); carto.addTo(m0); toast('OpenStreetMap server blocked this page — using backup tiles (same OSM data). Run via localhost for the standard OSM layer.'); };
+  const ctl = new AbortController(); setTimeout(() => ctl.abort(), 6000);
+  fetch('https://tile.openstreetmap.org/10/801/508.png', { mode:'cors', signal:ctl.signal }).then(r => { if (!r.ok) useBackup(); }).catch(useBackup);
+  setTimeout(() => map && map.invalidateSize(), 150);
+  return map;
+}
+const popupHtml = r => '<div style="min-width:180px"><div class="mono" style="font-size:10px;color:#64748b">#' + esc(r.id) + '</div><b>' + esc(r.caption || r.category) + '</b><br><span style="font-size:11px">' + esc(zoneOf(r.zone).short) + '</span><br><span style="font-size:11px;color:' + (PCOL[r.priority]||'#333') + '">Priority: ' + esc(r.priority) + ' • ' + esc(r.status) + '</span>' + (r.photo ? '<img src="' + r.photo + '" style="width:100%;margin-top:6px;border-radius:4px">' : '') + '</div>';
+
+/* ================= REPORTER ================= */
+function vTracker() {
+  const mine = getReports().filter(r => r.reporterId === S.id || r.reporterId === S.email).sort((a, b) => b.created.localeCompare(a.created));
+  const cnt = s => mine.filter(r => s.includes(r.status)).length;
+  const sel = mine.find(r => r.id === ST.selTracker) || mine.find(isOpen) || mine[0];
+  let feat = '<div class="card p-8 text-center text-slate-500 text-sm">You have not submitted any hazard reports yet. <button class="text-blue-600 font-semibold" onclick="go(\'submit\')">Report a hazard →</button></div>';
+  if (sel) {
+    const idx = STEPS.indexOf(sel.status);
+    const contractor = sel.contractorId ? (userById(sel.contractorId) || {}).name : '';
+    const stepHtml = STEPS.map((s, i) => {
+      const h = (sel.history || []).filter(x => x.to === s).pop();
+      const done = sel.status !== 'Rejected' && i < idx, cur = sel.status !== 'Rejected' && i === idx;
+      const cls = done ? 'border-emerald-300 bg-emerald-50' : cur ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50 opacity-60';
+      return '<div class="border rounded-lg p-3 ' + cls + '"><div class="text-xs font-semibold">' + (done || (cur && s === 'Completed') ? '✓ ' : '') + (i+1) + '. ' + s + '</div><div class="mono text-[10px] text-slate-500 mt-1">' + (h ? fmtT(h.at) : 'Awaiting') + '</div></div>';
+    }).join('');
+    const trail = (sel.history || []).map(h => '<div class="border border-slate-200 rounded-lg p-3 bg-white"><div class="mono text-[10px] text-slate-400">' + fmtT(h.at) + '</div><div class="text-xs font-semibold mt-1">' + (h.from || 'NULL') + ' → ' + h.to + '</div><div class="text-[11px] text-slate-500 mt-1">' + (h.note ? esc(h.by + ': "' + h.note + '"') : 'By: ' + esc(h.by)) + '</div></div>').join('');
+    feat = '<div class="card p-5 mb-6"><div class="flex flex-wrap justify-between gap-3"><div><div class="flex flex-wrap items-center gap-2"><span class="mono text-xs text-blue-600 font-semibold">#' + esc(sel.id) + '</span>' + badge(sel.status) + pBadge(sel.priority) + '</div>' +
+      '<h3 class="font-bold mt-2">' + esc((sel.desc || '').length > 70 ? sel.category + ' at ' + zoneOf(sel.zone).short : sel.desc) + '</h3><div class="text-xs text-slate-500 mt-1">Zone: <b>' + esc(zoneOf(sel.zone).short) + '</b> • Category: <b>' + esc(sel.category) + '</b> • Submitted: ' + fmtT(sel.created) + '</div></div>' +
+      (contractor ? '<div class="mono text-[11px] text-right text-slate-500">Assigned Contractor (PK02 6.2):<br><b class="text-slate-800">' + esc(contractor) + '</b><br><span class="text-blue-600">Target Completion: ' + fmtD(sel.target) + '</span></div>' : '') + '</div>' +
+      '<div class="mono text-[10px] text-slate-400 mt-5 mb-2">STANDARD STATUS LIFECYCLE PROGRESSION (BUSINESS RULE BR-01):</div>' +
+      '<div class="grid grid-cols-2 sm:grid-cols-5 gap-2">' + stepHtml + '</div>' +
+      (sel.rework ? '<div class="mt-4 p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900"><b class="mono">PK02 INSPECTION DEFECT / REWORK INSTRUCTION:</b> ' + esc(sel.rework) + '</div>' : '') +
+      (sel.adminRemarks ? '<div class="mt-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700"><b class="mono">PPP OFFICER REMARKS:</b> ' + esc(sel.adminRemarks) + '</div>' : '') +
+      '<div class="grid md:grid-cols-2 gap-4 mt-4">' +
+        (sel.photo ? '<div class="border border-slate-200 rounded-lg p-3"><div class="mono text-[10px] text-slate-400 mb-2">REPORTED HAZARD PHOTO</div><img src="' + sel.photo + '" class="w-full h-44 object-cover rounded-lg"></div>' : '') +
+        (sel.claim ? '<div class="border border-emerald-200 bg-emerald-50/40 rounded-lg p-3"><div class="mono text-[10px] text-emerald-700 mb-2">CONTRACTOR COMPLETION PROOF</div><img src="' + sel.claim.photo + '" class="w-full h-44 object-cover rounded-lg"><div class="text-xs text-slate-600 mt-2">' + esc(sel.claim.notes || '') + '</div></div>' : '') +
+      '</div>' +
+      '<div class="mono text-[10px] text-slate-400 mt-5 mb-2">IMMUTABLE STATUS TRANSITION AUDIT TRAIL (BR-06):</div>' +
+      '<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">' + trail + '</div></div>';
+  }
+  const rows = mine.map(r => '<tr class="border-t border-slate-100 hover:bg-slate-50 cursor-pointer ' + (sel && sel.id === r.id ? 'bg-blue-50/50' : '') + '" onclick="ST.selTracker=\'' + r.id + '\';render()">' +
+    '<td class="p-3 mono text-xs text-blue-600 font-semibold">' + esc(r.id) + '</td>' +
+    '<td class="p-3"><div class="text-xs font-medium">' + esc(r.desc) + '</div><div class="text-[11px] text-slate-400">' + esc(r.category) + '</div></td>' +
+    '<td class="p-3 text-xs text-slate-600">' + esc(zoneOf(r.zone).short) + '</td>' +
+    '<td class="p-3 mono text-xs text-slate-500">' + fmtD(r.created) + '</td>' +
+    '<td class="p-3">' + badge(r.status) + '</td>' +
+    '<td class="p-3 text-right"><button class="text-xs text-blue-600 font-semibold">Inspect →</button></td></tr>').join('');
+  $('content').innerHTML =
+    '<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">' +
+      stat('MY TOTAL REPORTS', mine.length, 'All submitted reports') +
+      stat('ACTIVE / IN REPAIR', cnt(['Assigned','In Progress','Pending Verification']), 'Being handled by PPP', 'text-amber-600') +
+      stat('COMPLETED & VERIFIED', cnt(['Completed']), 'Closed per SOP PK02', 'text-emerald-600') +
+      stat('AWAITING REVIEW', cnt(['Reported']), 'Queued for PPP triage', 'text-blue-600') +
+    '</div>' + feat +
+    '<div class="card overflow-hidden"><div class="px-5 py-4 border-b border-slate-200 flex justify-between items-center"><h3 class="font-bold text-sm">All My Submitted Hazard Reports</h3><span class="mono text-[10px] text-slate-400">CLICK ROW TO INSPECT LIFECYCLE</span></div>' +
+    '<div class="overflow-x-auto"><table class="w-full text-left"><thead class="bg-slate-50 mono text-[10px] text-slate-400"><tr><th class="p-3">ID</th><th class="p-3">HAZARD & CATEGORY</th><th class="p-3">ZONE</th><th class="p-3">DATE</th><th class="p-3">STATUS</th><th class="p-3"></th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="6" class="p-6 text-center text-sm text-slate-400">No reports found.</td></tr>') + '</tbody></table></div></div>';
+}
+
+function vSubmit() {
+  ST.photo = null;
+  $('content').innerHTML =
+    '<div class="grid lg:grid-cols-3 gap-6"><form id="f-sub" class="lg:col-span-2 card p-6 space-y-4">' +
+      '<div class="flex items-center justify-between border-b border-slate-100 pb-3"><h3 class="font-bold">New Road Hazard Report</h3><span class="tag">SOP PK02 • UC-02</span></div>' +
+      '<div class="grid sm:grid-cols-2 gap-4">' +
+        '<div><label class="lbl">Campus Road Zone *</label><select id="s-zone" class="inp" required><option value="">-- Select UTeM campus zone --</option>' + ZONES.map(z => '<option value="' + esc(z.name) + '">' + esc(z.name) + '</option>').join('') + '</select></div>' +
+        '<div><label class="lbl">Hazard Category *</label><select id="s-cat" class="inp" required><option value="">-- Select road hazard category --</option>' + CATS.map(c => '<option>' + esc(c) + '</option>').join('') + '</select></div>' +
+      '</div>' +
+      '<div><label class="lbl">Hazard Description *</label><textarea id="s-desc" rows="3" class="inp" required placeholder="Describe the hazard, lane impact, size, or safety risk..."></textarea></div>' +
+      '<div class="grid sm:grid-cols-2 gap-4">' +
+        '<div><label class="lbl">Upload Hazard Photo (JPEG/PNG, max 5 MB) *</label><input type="file" accept="image/jpeg,image/png" onchange="pickPhoto(this,\'photo\',\'s-prev\')" class="inp"></div>' +
+        '<div id="s-prev" class="border border-dashed border-slate-300 rounded-lg p-3 flex items-center justify-center text-xs text-slate-400">Photo preview appears here</div>' +
+      '</div>' +
+      '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="go(\'tracker\')" class="btn btn-line">Cancel</button><button type="submit" id="s-btn" class="btn btn-blue">Submit Hazard Report</button></div>' +
+    '</form>' +
+    '<div class="card p-5 space-y-3 h-fit"><div class="mono text-[10px] text-blue-600 font-semibold">SUBMISSION GUIDELINES</div>' +
+      '<p class="text-xs text-slate-600">Reports are logged into <span class="mono">utem_hazard_db.hazards</span> and routed to Pejabat Pengurusan Pembangunan (PPP) for triage.</p>' +
+      '<ul class="text-xs text-slate-600 space-y-1.5 list-disc pl-4"><li>Select accurate campus road zone and category.</li><li>Include clear lane/landmark details in description.</li><li>Attach photo evidence (optional if testing quickly, recommended for PPP).</li></ul>' +
+    '</div></div>';
+
+  $('f-sub').onsubmit = async e => {
+    e.preventDefault();
+    const zone = $('s-zone').value, cat = $('s-cat').value, desc = $('s-desc').value.trim();
+    if (!zone || !cat || !desc) return toast('Please fill all required fields.');
+    const btn = $('s-btn');
+    btn.disabled = true;
+    btn.textContent = 'Submitting...';
+
+    const id = 'HR-2026-' + String(Math.floor(110 + Math.random() * 880)).padStart(4, '0');
+    const newItem = {
+      id,
+      zone,
+      category: cat,
+      desc,
+      photo: ST.photo ? ST.photo.data : null,
+      photoName: ST.photo ? ST.photo.name : '',
+      reporterId: S.id,
+      reporterName: S.name,
+      created: nowISO(),
+      status: 'Reported',
+      priority: '',
+      contractorId: '',
+      target: '',
+      adminRemarks: '',
+      pinned: 0,
+      lat: null,
+      lng: null,
+      caption: '',
+      duplicate: 0,
+      rework: '',
+      claim: null,
+      history: [H(nowISO(), null, 'Reported', S.name + ' (Reporter)', '')]
+    };
+
+    try {
+      const saved = await createReportInMySQL(newItem);
+      const list = getReports();
+      list.unshift({ ...newItem, ...saved, _fromDb: true });
+      saveReports(list);
+      ST.selTracker = id;
+      toast('Report #' + id + ' saved to MySQL!');
+      go('tracker');
+    } catch (err) {
+      toast(err.message || 'Failed to submit report.');
+      btn.disabled = false;
+      btn.textContent = 'Submit Hazard Report';
+    }
+  };
+}
+
+function vMap() {
+  const all = getReports(), pinned = all.filter(r => r.pinned);
+  const flt = all.filter(r => (!ST.flt.status || r.status === ST.flt.status) && (!ST.flt.cat || r.category === ST.flt.cat) && (!ST.flt.zone || r.zone === ST.flt.zone));
+  $('content').innerHTML =
+    '<div class="card p-4 mb-5 flex flex-wrap items-center gap-3">' +
+      '<span class="mono text-[10px] text-slate-400">FILTER:</span>' +
+      '<select id="f-st" class="inp !w-auto !py-1.5 text-xs"><option value="">All Statuses</option>' + ['Reported','Assigned','In Progress','Pending Verification','Completed','Rejected'].map(s => '<option ' + (ST.flt.status===s?'selected':'') + '>' + s + '</option>').join('') + '</select>' +
+      '<select id="f-cat" class="inp !w-auto !py-1.5 text-xs"><option value="">All Categories</option>' + CATS.map(c => '<option ' + (ST.flt.cat===c?'selected':'') + '>' + c + '</option>').join('') + '</select>' +
+      '<select id="f-zn" class="inp !w-auto !py-1.5 text-xs"><option value="">All Zones</option>' + ZONES.map(z => '<option value="' + esc(z.name) + '" ' + (ST.flt.zone===z.name?'selected':'') + '>' + z.short + '</option>').join('') + '</select>' +
+      '<button id="f-clr" class="btn btn-line !py-1.5 text-xs">Clear</button>' +
+      '<span class="mono text-[11px] text-slate-500 ml-auto">Showing ' + flt.length + ' of ' + all.length + ' reports • ' + pinned.length + ' active map alerts</span>' +
+    '</div>' +
+    '<div class="grid lg:grid-cols-3 gap-6"><div class="lg:col-span-2 card overflow-hidden"><div id="map" class="h-[460px] w-full"></div></div>' +
+    '<div class="card p-5"><h3 class="font-bold text-sm mb-3">Active Pinned Road Alerts (' + pinned.length + ')</h3><div class="space-y-2.5 max-h-[400px] overflow-y-auto">' +
+      (pinned.map(r => '<div class="border border-amber-200 bg-amber-50/50 rounded-lg p-3"><div class="flex justify-between items-center"><span class="mono text-[11px] font-semibold text-amber-900">' + esc(r.caption || r.category) + '</span>' + pBadge(r.priority) + '</div><div class="text-xs text-slate-600 mt-1">' + esc(zoneOf(r.zone).short) + ' • #' + esc(r.id) + '</div></div>').join('') || '<p class="text-xs text-slate-400">No active pinned alerts.</p>') +
+    '</div></div></div>';
+  $('f-st').onchange = e => { ST.flt.status = e.target.value; vMap(); };
+  $('f-cat').onchange = e => { ST.flt.cat = e.target.value; vMap(); };
+  $('f-zn').onchange = e => { ST.flt.zone = e.target.value; vMap(); };
+  $('f-clr').onclick = () => { ST.flt = {status:'',cat:'',zone:''}; vMap(); };
+  const m = mountMap('map', [2.3138, 102.3211], 15); if (!m) return;
+  flt.forEach(r => {
+    const ll = (r.lat && r.lng) ? [r.lat, r.lng] : zoneOf(r.zone).ll;
+    const col = r.pinned ? (PCOL[r.priority] || '#dc2626') : '#64748b';
+    L.circleMarker(ll, { radius: r.pinned ? 10 : 7, color:'#fff', weight:2, fillColor: col, fillOpacity: r.pinned ? .95 : .65 }).addTo(m).bindPopup(popupHtml(r));
+  });
+}
+
+/* ================= CONTRACTOR ================= */
+function myOrders() { return getReports().filter(r => r.contractorId === S.id && ['Assigned','In Progress','Pending Verification','Completed'].includes(r.status)); }
+function vOrders() {
+  const mine = myOrders();
+  const rows = mine.map(r => {
+    const canStart = r.status === 'Assigned';
+    const canClaim = r.status === 'In Progress';
+    return '<tr class="border-t border-slate-100"><td class="p-3 mono text-xs text-blue-600 font-semibold">' + esc(r.id) + '</td>' +
+      '<td class="p-3"><div class="text-xs font-semibold">' + esc(r.category) + '</div><div class="text-xs text-slate-500">' + esc(r.desc) + '</div></td>' +
+      '<td class="p-3 text-xs">' + esc(zoneOf(r.zone).short) + '</td>' +
+      '<td class="p-3">' + pBadge(r.priority) + '</td>' +
+      '<td class="p-3 mono text-xs">' + fmtD(r.target) + '</td>' +
+      '<td class="p-3">' + badge(r.status) + '</td>' +
+      '<td class="p-3 text-right space-x-1 whitespace-nowrap">' +
+        (canStart ? '<button onclick="startWork(\'' + r.id + '\')" class="btn btn-amber !py-1.5 !px-2.5 text-xs">Start Work</button>' : '') +
+        (canClaim ? '<button onclick="ST.claimId=\'' + r.id + '\';go(\'claim\')" class="btn btn-green !py-1.5 !px-2.5 text-xs">Submit Proof</button>' : '') +
+      '</td></tr>';
+  }).join('');
+  $('content').innerHTML =
+    '<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">' +
+      stat('ASSIGNED TO ME', mine.length, 'Total work orders') +
+      stat('AWAITING START', mine.filter(r => r.status === 'Assigned').length, 'Ready to begin', 'text-blue-600') +
+      stat('IN PROGRESS', mine.filter(r => r.status === 'In Progress').length, 'Active site repair', 'text-amber-600') +
+      stat('COMPLETED', mine.filter(r => r.status === 'Completed').length, 'Verified by PPP', 'text-emerald-600') +
+    '</div>' +
+    '<div class="card overflow-hidden"><div class="px-5 py-4 border-b border-slate-200"><h3 class="font-bold text-sm">Work Orders Assigned to ' + esc(S.name) + '</h3></div>' +
+    '<div class="overflow-x-auto"><table class="w-full text-left"><thead class="bg-slate-50 mono text-[10px] text-slate-400"><tr><th class="p-3">ID</th><th class="p-3">HAZARD</th><th class="p-3">ZONE</th><th class="p-3">PRIORITY</th><th class="p-3">TARGET</th><th class="p-3">STATUS</th><th class="p-3"></th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="7" class="p-6 text-center text-sm text-slate-400">No work orders assigned yet.</td></tr>') + '</tbody></table></div></div>';
+}
+
+async function startWork(id) {
+  const list = getReports();
+  const r = list.find(x => x.id === id);
+  if (!r) return;
+  const updated = {
+    ...r,
+    status: 'In Progress',
+    history: [...(r.history || []), H(nowISO(), r.status, 'In Progress', S.name + ' (Contractor)', 'Repair work commenced on site.')]
+  };
+  try {
+    const saved = await updateReportInMySQL(updated);
+    const idx = list.findIndex(x => x.id === id);
+    list[idx] = { ...updated, ...saved, _fromDb: true };
+    saveReports(list);
+    toast('Work order #' + id + ' marked In Progress.');
+    render();
+  } catch (err) {
+    toast(err.message || 'Failed to update status.');
+  }
+}
+
+function vClaim() {
+  ST.after = null;
+  const active = myOrders().filter(r => r.status === 'In Progress');
+  const cur = active.find(r => r.id === ST.claimId) || active[0];
+  $('content').innerHTML = !cur
+    ? '<div class="card p-8 text-center text-sm text-slate-500">No In Progress work orders available for completion claim.</div>'
+    : '<form id="f-clm" class="card p-6 max-w-2xl space-y-4">' +
+        '<div class="flex justify-between items-center border-b border-slate-100 pb-3"><h3 class="font-bold">Post-Repair Completion Claim (UC-08)</h3><span class="tag">SOP PK02</span></div>' +
+        '<div><label class="lbl">Select Active Work Order</label><select id="c-id" class="inp">' + active.map(r => '<option value="' + esc(r.id) + '" ' + (r.id === cur.id ? 'selected' : '') + '>#' + esc(r.id) + ' — ' + esc(r.category) + ' (' + esc(zoneOf(r.zone).short) + ')</option>').join('') + '</select></div>' +
+        '<div><label class="lbl">Completion Notes / Materials Used *</label><textarea id="c-notes" rows="3" class="inp" required placeholder="Describe repair work completed, asphalt/material used, and site safety status..."></textarea></div>' +
+        '<div class="grid sm:grid-cols-2 gap-4">' +
+          '<div><label class="lbl">After-Repair Photo (JPEG/PNG)</label><input type="file" accept="image/jpeg,image/png" onchange="pickPhoto(this,\'after\',\'c-prev\')" class="inp"></div>' +
+          '<div id="c-prev" class="border border-dashed border-slate-300 rounded-lg p-3 flex items-center justify-center text-xs text-slate-400">After-repair preview</div>' +
+        '</div>' +
+        '<div class="flex justify-end gap-2"><button type="button" onclick="go(\'orders\')" class="btn btn-line">Cancel</button><button type="submit" id="c-btn" class="btn btn-green">Submit for PPP Verification</button></div>' +
+      '</form>';
+
+  if (!cur) return;
+  $('f-clm').onsubmit = async e => {
+    e.preventDefault();
+    const notes = $('c-notes').value.trim();
+    if (!notes) return toast('Please enter completion notes.');
+    const btn = $('c-btn');
+    btn.disabled = true;
+    btn.textContent = 'Submitting...';
+
+    const targetId = $('c-id').value;
+    const list = getReports();
+    const r = list.find(x => x.id === targetId);
+    const updated = {
+      ...r,
+      status: 'Pending Verification',
+      claim: {
+        photo: ST.after ? ST.after.data : svgPhoto('repaired', 'AFTER: ' + targetId + '.jpg'),
+        name: ST.after ? ST.after.name : (targetId + '_proof.jpg'),
+        notes,
+        at: nowISO()
+      },
+      history: [...(r.history || []), H(nowISO(), r.status, 'Pending Verification', S.name + ' (Contractor)', notes)]
+    };
+
+    try {
+      const saved = await updateReportInMySQL(updated);
+      const idx = list.findIndex(x => x.id === targetId);
+      list[idx] = { ...updated, ...saved, _fromDb: true };
+      saveReports(list);
+      toast('Completion claim submitted for #' + targetId);
+      go('orders');
+    } catch (err) {
+      toast(err.message || 'Failed to submit claim.');
+      btn.disabled = false;
+      btn.textContent = 'Submit for PPP Verification';
+    }
+  };
+}
+
+/* ================= ADMIN ================= */
+function vTriage() {
+  const all = getReports();
+  const sel = all.find(r => r.id === ST.selTriage) || all[0];
+  const vendors = getUsers().filter(u => u.role === 'contractor' && u.active);
+  const listHtml = all.map(r => '<div onclick="ST.selTriage=\'' + r.id + '\';ST.pin=null;render()" class="p-3 rounded-lg border cursor-pointer ' + (sel && sel.id === r.id ? 'border-blue-500 bg-blue-50/50' : 'border-slate-200 hover:bg-slate-50') + '">' +
+    '<div class="flex justify-between items-center"><span class="mono text-xs font-semibold text-blue-600">#' + esc(r.id) + '</span>' + badge(r.status) + '</div>' +
+    '<div class="text-xs font-semibold mt-1">' + esc(r.category) + '</div>' +
+    '<div class="text-[11px] text-slate-500">' + esc(zoneOf(r.zone).short) + (r.pinned ? ' • <span class="text-amber-700 font-semibold">PINNED</span>' : '') + '</div></div>').join('');
+
+  $('content').innerHTML =
+    '<div class="grid lg:grid-cols-3 gap-6"><div class="card p-4 space-y-2 max-h-[760px] overflow-y-auto">' + listHtml + '</div>' +
+    '<div class="lg:col-span-2 card p-6 space-y-4">' + (!sel ? 'No report selected.' :
+      '<div class="flex flex-wrap justify-between gap-2 border-b border-slate-100 pb-3"><div><span class="mono text-xs text-blue-600 font-semibold">#' + esc(sel.id) + '</span> ' + badge(sel.status) + ' ' + pBadge(sel.priority) + '<h3 class="font-bold mt-1">' + esc(sel.category) + ' — ' + esc(zoneOf(sel.zone).short) + '</h3></div><div class="mono text-[11px] text-slate-400">Reporter: ' + esc(sel.reporterName) + '</div></div>' +
+      '<p class="text-sm text-slate-700">' + esc(sel.desc) + '</p>' +
+      (sel.photo ? '<img src="' + sel.photo + '" class="w-full max-h-56 object-cover rounded-lg border border-slate-200">' : '') +
+      '<div class="grid sm:grid-cols-3 gap-3">' +
+        '<div><label class="lbl">Priority Level</label><select id="t-prio" class="inp">' + PRIO.map(p => '<option ' + (sel.priority===p?'selected':'') + '>' + p + '</option>').join('') + '</select></div>' +
+        '<div><label class="lbl">Assign Contractor</label><select id="t-con" class="inp"><option value="">-- Unassigned --</option>' + vendors.map(v => '<option value="' + esc(v.id) + '" ' + (sel.contractorId===v.id?'selected':'') + '>' + esc(v.name) + '</option>').join('') + '</select></div>' +
+        '<div><label class="lbl">Target Date</label><input id="t-tgt" type="date" value="' + esc(sel.target || '2026-12-15') + '" class="inp"></div>' +
+      '</div>' +
+      '<div><label class="lbl">PPP Officer Remarks</label><input id="t-rem" value="' + esc(sel.adminRemarks || '') + '" class="inp" placeholder="Instructions or triage note..."></div>' +
+      '<div class="border-t border-slate-100 pt-4 space-y-3"><div class="flex items-center justify-between"><span class="mono text-xs font-semibold text-amber-700">PUBLIC ALERT MAP PINNING (UC-05)</span><label class="text-xs flex items-center gap-1.5"><input id="t-pin" type="checkbox" ' + (sel.pinned?'checked':'') + '> Pin on Campus Map</label></div>' +
+        '<div class="grid sm:grid-cols-3 gap-3"><input id="t-cap" value="' + esc(sel.caption || '') + '" class="inp sm:col-span-1" placeholder="Alert caption..."><input id="t-lat" value="' + esc(sel.lat ?? zoneOf(sel.zone).ll[0]) + '" class="inp mono text-xs" placeholder="Lat"><input id="t-lng" value="' + esc(sel.lng ?? zoneOf(sel.zone).ll[1]) + '" class="inp mono text-xs" placeholder="Lng"></div>' +
+        '<div id="t-map" class="h-52 w-full rounded-lg border border-slate-200"></div>' +
+      '</div>' +
+      '<div class="flex justify-end gap-2 pt-2"><button onclick="saveTriage(\'' + sel.id + '\')" class="btn btn-blue">Save Triage & Pin</button></div>') +
+    '</div></div>';
+
+  if (!sel) return;
+  const m = mountMap('t-map', [Number($('t-lat').value) || 2.3138, Number($('t-lng').value) || 102.3211], 15);
+  if (m) {
+    let mk = L.marker([Number($('t-lat').value) || 2.3138, Number($('t-lng').value) || 102.3211], { draggable:true }).addTo(m);
+    mk.on('dragend', () => { const ll = mk.getLatLng(); $('t-lat').value = ll.lat.toFixed(5); $('t-lng').value = ll.lng.toFixed(5); });
+    m.on('click', e => { mk.setLatLng(e.latlng); $('t-lat').value = e.latlng.lat.toFixed(5); $('t-lng').value = e.latlng.lng.toFixed(5); });
+  }
+}
+
+async function saveTriage(id) {
+  const list = getReports();
+  const r = list.find(x => x.id === id);
+  if (!r) return;
+  const con = $('t-con').value;
+  const nextStatus = con && r.status === 'Reported' ? 'Assigned' : r.status;
+  const rem = $('t-rem').value.trim();
+  const updated = {
+    ...r,
+    priority: $('t-prio').value,
+    contractorId: con,
+    target: $('t-tgt').value,
+    adminRemarks: rem,
+    status: nextStatus,
+    pinned: $('t-pin').checked ? 1 : 0,
+    caption: $('t-cap').value.trim(),
+    lat: $('t-lat').value !== '' ? Number($('t-lat').value) : null,
+    lng: $('t-lng').value !== '' ? Number($('t-lng').value) : null,
+    history: [...(r.history || []), H(nowISO(), r.status, nextStatus, S.name + ' (PPP Admin)', rem || 'Triage updated.')]
+  };
+  try {
+    const saved = await updateReportInMySQL(updated);
+    const idx = list.findIndex(x => x.id === id);
+    list[idx] = { ...updated, ...saved, _fromDb: true };
+    saveReports(list);
+    toast('Saved triage for #' + id);
+    render();
+  } catch (err) {
+    toast(err.message || 'Failed to save triage.');
+  }
+}
+
+function vVerify() {
+  const queue = getReports().filter(r => r.status === 'Pending Verification');
+  const rows = queue.map(r => '<div class="card p-5 space-y-3"><div class="flex justify-between items-center"><span class="mono text-xs font-semibold text-blue-600">#' + esc(r.id) + '</span>' + badge(r.status) + '</div>' +
+    '<h4 class="font-bold">' + esc(r.category) + ' — ' + esc(zoneOf(r.zone).short) + '</h4>' +
+    '<p class="text-xs text-slate-600">' + esc((r.claim && r.claim.notes) || r.desc) + '</p>' +
+    '<div class="grid sm:grid-cols-2 gap-3">' +
+      (r.photo ? '<div><div class="mono text-[10px] text-slate-400 mb-1">BEFORE</div><img src="' + r.photo + '" class="h-40 w-full object-cover rounded-lg"></div>' : '') +
+      ((r.claim && r.claim.photo) ? '<div><div class="mono text-[10px] text-emerald-700 mb-1">AFTER (CLAIM)</div><img src="' + r.claim.photo + '" class="h-40 w-full object-cover rounded-lg"></div>' : '') +
+    '</div>' +
+    '<div class="flex justify-end gap-2 pt-2"><button onclick="verifyDecision(\'' + r.id + '\',false)" class="btn btn-red">Request Rework</button><button onclick="verifyDecision(\'' + r.id + '\',true)" class="btn btn-green">Approve & Complete</button></div></div>').join('');
+  $('content').innerHTML = rows || '<div class="card p-8 text-center text-sm text-slate-500">No reports currently awaiting PK02 verification.</div>';
+}
+
+async function verifyDecision(id, approved) {
+  const list = getReports();
+  const r = list.find(x => x.id === id);
+  if (!r) return;
+  const nextStatus = approved ? 'Completed' : 'In Progress';
+  const note = approved ? 'Verified and completed per SOP PK02.' : 'Rework requested during PK02 inspection.';
+  const updated = {
+    ...r,
+    status: nextStatus,
+    pinned: approved ? 0 : r.pinned,
+    rework: approved ? '' : (r.rework || note),
+    history: [...(r.history || []), H(nowISO(), r.status, nextStatus, S.name + ' (PPP Admin)', note)]
+  };
+  try {
+    const saved = await updateReportInMySQL(updated);
+    const idx = list.findIndex(x => x.id === id);
+    list[idx] = { ...updated, ...saved, _fromDb: true };
+    saveReports(list);
+    toast(approved ? ('#' + id + ' marked Completed.') : ('#' + id + ' returned for rework.'));
+    render();
+  } catch (err) {
+    toast(err.message || 'Verification update failed.');
+  }
+}
+
+function vAnalytics() {
+  const all = getReports();
+  const bySt = s => all.filter(r => r.status === s).length;
+  $('content').innerHTML =
+    '<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">' +
+      stat('TOTAL REPORTS', all.length, 'Campus-wide') +
+      stat('PENDING VERIFICATION', bySt('Pending Verification'), 'Awaiting PPP check', 'text-amber-600') +
+      stat('IN PROGRESS', bySt('In Progress'), 'Active repairs', 'text-blue-600') +
+      stat('COMPLETED', bySt('Completed'), 'Verified closed', 'text-emerald-600') +
+    '</div>' +
+    '<div class="card p-6"><h3 class="font-bold text-sm mb-4">Reports by Campus Zone</h3><div class="space-y-2.5">' +
+      ZONES.map(z => {
+        const c = all.filter(r => r.zone === z.name).length;
+        const pct = all.length ? Math.round((c / all.length) * 100) : 0;
+        return '<div><div class="flex justify-between text-xs mb-1"><span>' + esc(z.short) + '</span><span class="mono">' + c + ' (' + pct + '%)</span></div><div class="w-full bg-slate-100 rounded-full h-2"><div class="bg-blue-600 h-2 rounded-full" style="width:' + pct + '%"></div></div></div>';
+      }).join('') +
+    '</div></div>';
+}
+
+function vUsers() {
+  const users = getUsers();
+  const rows = users.map(u => '<tr class="border-t border-slate-100"><td class="p-3 mono text-xs font-semibold">' + esc(u.id) + '</td><td class="p-3 text-xs font-medium">' + esc(u.name) + '</td><td class="p-3 mono text-xs text-slate-500">' + esc(u.role) + '</td><td class="p-3 text-xs text-slate-500">' + esc(u.email) + '</td><td class="p-3 mono text-xs">' + (u.active ? '<span class="text-emerald-600 font-semibold">ACTIVE</span>' : '<span class="text-slate-400">INACTIVE</span>') + '</td></tr>').join('');
+  $('content').innerHTML = '<div class="card overflow-hidden"><div class="px-5 py-4 border-b border-slate-200"><h3 class="font-bold text-sm">Registered Reporters, PPP Officers & Contractors</h3></div><div class="overflow-x-auto"><table class="w-full text-left"><thead class="bg-slate-50 mono text-[10px] text-slate-400"><tr><th class="p-3">ID</th><th class="p-3">NAME</th><th class="p-3">ROLE</th><th class="p-3">EMAIL</th><th class="p-3">STATUS</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+}
+
+renderShell();
+render();
+syncFromMySQL(true);
+</script>
+</body>
+</html>
