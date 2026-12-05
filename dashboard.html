@@ -79,7 +79,7 @@ function toast(m) { const t = $('toast'); t.textContent = m; t.style.opacity = 1
 /* ================= SESSION ================= */
 const KEY_SESSION = 'utem_session', KEY_USERS = 'utem_users', KEY_REPORTS = 'utem_reports', IDLE_MS = 30*60*1000;
 function getSession() { try { return JSON.parse(sessionStorage.getItem(KEY_SESSION)); } catch (e) { return null; } }
-function signOut(expired) { try { sessionStorage.removeItem(KEY_SESSION); } catch (_) {} location.href = 'index.html' + (expired ? '?expired=1' : '#login'); }
+function signOut(expired) { try { sessionStorage.removeItem(KEY_SESSION); } catch (_) {} try { fetch('auth.php', { method: 'POST', keepalive: true, body: JSON.stringify({ action: 'logout' }) }); } catch (_) {} location.href = 'index.html' + (expired ? '?expired=1' : '#login'); }
 const S = getSession();
 if (!S || Date.now() - S.last > IDLE_MS) signOut(!!S);
 
@@ -193,7 +193,7 @@ async function syncFromMySQL(shouldRender = false) {
 async function createReportInMySQL(item) {
   const payload = {
     ...item,
-    user_id: (S && Number.isInteger(Number(S.id))) ? Number(S.id) : null,
+    user_id: S ? S.id : null,
     location: item.zone || item.location || 'UTeM Main Campus',
     title: item.category ? (item.category + (item.zone ? ' - ' + zoneOf(item.zone).short : '')) : 'Road Hazard Report',
     description: item.desc || ''
@@ -245,7 +245,8 @@ const saveReports = r => {
   REPORTS_CACHE = r;
   jset(KEY_REPORTS, r);
 };
-const getUsers = () => jget(KEY_USERS, []);
+let dbUsers = null; // diisi daripada users.php (admin sahaja)
+const getUsers = () => dbUsers || jget(KEY_USERS, []);
 const userById = id => getUsers().find(u => u.id === id);
 
 async function resetDemo() {
@@ -739,6 +740,14 @@ function vUsers() {
 renderShell();
 render();
 syncFromMySQL(true);
+async function syncUsers() {
+  try {
+    const res = await fetch('users.php');
+    const data = await res.json();
+    if (data && data.ok) { dbUsers = data.users; render(); }
+  } catch (_) {}
+}
+syncUsers();
 </script>
 </body>
 </html>
