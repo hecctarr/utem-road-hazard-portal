@@ -1,6 +1,14 @@
 <?php
 header("Content-Type: application/json; charset=utf-8");
 require_once __DIR__ . "/db.php";
+session_start();
+
+// Mesti login dulu
+if (empty($_SESSION["user"]["id"])) {
+    http_response_code(401);
+    echo json_encode(["ok" => false, "message" => "Sila login dahulu."]);
+    exit;
+}
 
 $method = $_SERVER["REQUEST_METHOD"] ?? "GET";
 
@@ -65,7 +73,7 @@ function format_hazard_row(array $row): array {
 
     return [
         "db_id"         => (int)$row["id"],
-        "user_id"       => $row["user_id"] !== null ? (int)$row["user_id"] : null,
+        "user_id"       => $row["user_id"] !== null ? (string)$row["user_id"] : null,
         "id"            => $reportCode,
         "title"         => $row["title"] ?? "",
         "location"      => $row["location"] ?? $zone,
@@ -99,6 +107,7 @@ if ($method === "GET") {
                    u.name AS reporter_name, u.email AS reporter_email
             FROM hazards h
             LEFT JOIN users u ON h.user_id = u.id
+            WHERE h.deleted_at IS NULL
             ORDER BY h.id DESC";
 
     $stmt = $conn->prepare($sql);
@@ -143,10 +152,7 @@ if ($method === "POST") {
         $location = $zone !== "" ? $zone : "UTeM Main Campus";
     }
 
-    $userId = null;
-    if (isset($data["user_id"]) && is_numeric($data["user_id"]) && (int)$data["user_id"] > 0) {
-        $userId = (int)$data["user_id"];
-    }
+    $userId = (string)$_SESSION["user"]["id"];
 
     $lat = (isset($data["lat"]) && $data["lat"] !== "" && is_numeric($data["lat"])) ? (float)$data["lat"] : null;
     $lng = (isset($data["lng"]) && $data["lng"] !== "" && is_numeric($data["lng"])) ? (float)$data["lng"] : null;
@@ -192,7 +198,7 @@ if ($method === "POST") {
         exit;
     }
 
-    $stmt->bind_param("issddss", $userId, $title, $location, $lat, $lng, $storedDescription, $status);
+    $stmt->bind_param("sssddss", $userId, $title, $location, $lat, $lng, $storedDescription, $status);
 
     if (!$stmt->execute()) {
         http_response_code(500);
@@ -238,12 +244,12 @@ if ($method === "PUT" || $method === "PATCH") {
     }
 
     if ($dbId > 0) {
-        $sel = $conn->prepare("SELECT * FROM hazards WHERE id = ?");
+        $sel = $conn->prepare("SELECT * FROM hazards WHERE id = ? AND deleted_at IS NULL");
         $sel->bind_param("i", $dbId);
     } else {
-        $sel = $conn->prepare("SELECT * FROM hazards WHERE description LIKE ? ORDER BY id DESC LIMIT 1");
-        $likeCode = "%" . $reportCode . "%";
-        $sel->bind_param("s", $likeCode);
+        $sel = $conn->prepare("SELECT * FROM hazards WHERE INSTR(description, ?) > 0 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1");
+        $needle = '"reportCode":' . json_encode($reportCode);
+        $sel->bind_param("s", $needle);
     }
 
     $sel->execute();
@@ -331,17 +337,23 @@ if ($method === "PUT" || $method === "PATCH") {
 }
 
 if ($method === "DELETE") {
+    if (($_SESSION["user"]["role"] ?? "") !== "admin") {
+        http_response_code(403);
+        echo json_encode(["ok" => false, "message" => "Admin sahaja."]);
+        exit;
+    }
+
     $data = read_json_body();
     $dbId = isset($_GET["db_id"]) ? (int)$_GET["db_id"] : (isset($data["db_id"]) ? (int)$data["db_id"] : 0);
     $reportCode = trim((string)($_GET["id"] ?? ($data["id"] ?? "")));
 
     if ($dbId > 0) {
-        $del = $conn->prepare("DELETE FROM hazards WHERE id = ?");
+        $del = $conn->prepare("UPDATE hazards SET deleted_at = NOW() WHERE id = ?");
         $del->bind_param("i", $dbId);
     } elseif ($reportCode !== "") {
-        $del = $conn->prepare("DELETE FROM hazards WHERE description LIKE ?");
-        $likeCode = "%" . $reportCode . "%";
-        $del->bind_param("s", $likeCode);
+        $del = $conn->prepare("UPDATE hazards SET deleted_at = NOW() WHERE INSTR(description, ?) > 0");
+        $needle = '"reportCode":' . json_encode($reportCode);
+        $del->bind_param("s", $needle);
     } else {
         http_response_code(400);
         echo json_encode(["ok" => false, "message" => "Hazard ID is required for deletion."]);
