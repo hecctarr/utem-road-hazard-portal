@@ -24,6 +24,13 @@ if ($totalUsers === 0) {
     $seedStmt->close();
 }
 
+if ($action === "logout") {
+    $_SESSION = [];
+    session_destroy();
+    echo json_encode(["ok" => true]);
+    exit;
+}
+
 if ($action === "register") {
     $name   = strtoupper(trim($data["name"] ?? ""));
     $matric = strtoupper(trim($data["matric"] ?? ""));
