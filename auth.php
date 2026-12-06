@@ -14,7 +14,7 @@ if ($totalUsers === 0) {
     $seeds = [
         ["D032510226", "Muhammad Ammar Hariz Bin Yazid Hamdi", "d032510226@student.utem.edu.my", "012-3456789", "reporter",   password_hash("password123", PASSWORD_DEFAULT), 1],
         ["PPP-PIC-01", "Ir. Ts. Hjh Azlianor / PPP PIC",        "ppp.admin@utem.edu.my",          "06-2702000",  "admin",      password_hash("admin12345",  PASSWORD_DEFAULT), 1],
-        ["CON-UTEM-01","Syarikat Pembinaan Jalan Melaka Sdn. Bhd.", "dispatch@spjmelaka.com.my",  "06-2882211",  "contractor", password_hash("vendor12345", PASSWORD_DEFAULT), 1],
+        ["CON-UTEM-01", "Syarikat Pembinaan Jalan Melaka Sdn. Bhd.", "dispatch@spjmelaka.com.my",  "06-2882211",  "contractor", password_hash("vendor12345", PASSWORD_DEFAULT), 1],
     ];
     $seedStmt = $conn->prepare("INSERT IGNORE INTO users (id, name, email, phone, role, password_hash, active) VALUES (?, ?, ?, ?, ?, ?, ?)");
     foreach ($seeds as $s) {
@@ -33,7 +33,7 @@ if ($action === "logout") {
 
 if ($action === "register") {
     $name   = strtoupper(trim($data["name"] ?? ""));
-    $matric = strtoupper(trim($data["matric"] ?? ""));
+    $matric = strtoupper(trim($data["matric_no"] ?? ($data["matric"] ?? ($data["id"] ?? ""))));
     $phone  = trim($data["phone"] ?? "");
     $email  = strtolower(trim($data["email"] ?? ""));
     $pw     = $data["password"] ?? "";
