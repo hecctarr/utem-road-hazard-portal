@@ -3,7 +3,7 @@ header("Content-Type: application/json; charset=utf-8");
 
 $host = "127.0.0.1";
 $user = "root";
-$pass = "";   // letak password kalau root MySQL kau ada password
+$pass = "";   // letak password dekat myphpadmin yg dh set
 $db   = "utem_hazard_db";
 $port = 3307;
 
