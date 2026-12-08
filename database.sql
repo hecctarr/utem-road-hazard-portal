@@ -33,3 +33,13 @@ INSERT IGNORE INTO users (id, name, email, phone, role, password_hash, active) V
 ('CON-UTEM-02','Melaka Civil & Asphalt Engineering Sdn. Bhd.','ops@melakacivil.com.my','06-2883322','contractor','!',1),
 ('CON-UTEM-03','Tuah Infra Maintenance Enterprise','hello@tuahinfra.my','06-2884433','contractor','!',1),
 ('CON-UTEM-04','Hang Tuah Paving & Civil Works (Legacy)','admin@htpaving.my','06-2885544','contractor','!',0);
+
+-- Paparan berasingan ikut role
+CREATE OR REPLACE VIEW reporters AS
+SELECT id, name, email, phone, active FROM users WHERE role = 'reporter';
+
+CREATE OR REPLACE VIEW admins AS
+SELECT id, name, email, phone, active FROM users WHERE role = 'admin';
+
+CREATE OR REPLACE VIEW contractors AS
+SELECT id, name, email, phone, active FROM users WHERE role = 'contractor';
